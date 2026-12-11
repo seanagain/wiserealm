@@ -7,7 +7,7 @@ import { noTapZoom } from './nozoom.js';
 import { $, esc } from './common.js';
 import { accounts } from './supa.js';
 import { avatarSVG } from './avatar.js';
-import { roomSVG, DEFAULT_HOUSE, HOUSE_BY_ID, normalizeHouse, TILE, ROOM_W, ROOM_H, WALL_ROWS } from './furniture.js';
+import { roomSVG, petsLayer, wanderPets, DEFAULT_HOUSE, HOUSE_BY_ID, normalizeHouse, TILE, ROOM_W, ROOM_H, WALL_ROWS } from './furniture.js';
 import { buildVillage, paintVillage } from './villagemap.js';
 import { openRoom } from './net.js';
 
@@ -185,7 +185,8 @@ function enter(i) {
   room = { i, solid };
   where = 'in'; target = null; keys.clear(); padDir = null;
   hero = { x: RW / 2, y: RH - 4, face: 1, moving: false };
-  $('#roomArt').innerHTML = roomSVG(house);
+  $('#roomArt').innerHTML = roomSVG(house) + petsLayer(house);
+  wanderPets($('#roomArt'));
   $('#roomTitle').textContent = `${i < 0 ? '🏰' : '🏠'} ${placeName(i)}`;
   $('#roomNote').innerHTML = h.me ? 'Your own house! <a href="house.html">Decorate it</a>' : (h.house ? 'Walk down through the door to leave.' : 'They haven’t decorated yet: this is the starter room.');
   $('#vroom').hidden = false; $('#vworld').hidden = true;

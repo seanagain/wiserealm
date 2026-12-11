@@ -3,9 +3,10 @@
 import { noTapZoom } from './nozoom.js';
 import { $, $$, esc, fmt } from './common.js';
 import { accounts } from './supa.js';
+import { ITEMS } from './items.js';
 import {
-  FURNITURE, WALLS, FLOORS, MILESTONES, EXTERIORS, HOUSE_BY_ID, DEFAULT_HOUSE, ROOM_W, ROOM_H, TILE, MAX_ITEMS, MAX_COPIES,
-  canUse, clampPos, normalizeHouse, roomSVG, itemSVG, houseSVG, itemRect, drawOrder,
+  FURNITURE, WALLS, FLOORS, MILESTONES, EXTERIORS, HOUSE_BY_ID, DEFAULT_HOUSE, ROOM_W, ROOM_H, TILE, MAX_ITEMS, MAX_COPIES, MAX_PETS,
+  canUse, clampPos, normalizeHouse, roomSVG, itemSVG, houseSVG, itemRect, drawOrder, petsLayer, wanderPets, petSVG,
 } from './furniture.js';
 
 noTapZoom(); // no zoom on fast taps on iPads
@@ -13,6 +14,8 @@ noTapZoom(); // no zoom on fast taps on iPads
 let prof = null, info = null;  // profile (coins, owned) and my_house() result (progress, unlocked, teacher)
 let draft = null, saved = null; // the house being edited, and the last saved version
 let sel = -1, tab = 'mine';
+let shownPets = null;            // which pets are walking around the room right now
+const PETS = ITEMS.filter(it => it.slot === 'pet');
 
 const usable = it => canUse(it, prof.owned || [], info.unlocked || [], info.teacher);
 const clone = h => JSON.parse(JSON.stringify(h));
@@ -23,6 +26,8 @@ function note(msg, good = true) { $('#saveNote').textContent = msg; $('#saveNote
 // ---------- The room ----------
 function renderRoom() {
   $('#room').innerHTML = roomSVG(draft);
+  const pk = draft.pets.join();
+  if (pk !== shownPets) { shownPets = pk; $('#petLayer').innerHTML = petsLayer(draft); wanderPets($('#petLayer')); }
   const e = draft.items[sel];
   const it = e && HOUSE_BY_ID[e[0]];
   $('#sel').hidden = !it;
@@ -98,6 +103,16 @@ function renderPanel() {
       ? `<button class="btn small ${draft[key] === it.id ? 'primary' : ''}" data-pat="${key}:${esc(it.id)}">${draft[key] === it.id ? '✓ Using' : 'Use'}</button>`
       : buyBtn(it))).join('')}</div>`;
     p.innerHTML = `<h3 style="margin-top:0">Wallpaper</h3>${pats(WALLS, 'wall')}<h3>Floor</h3>${pats(FLOORS, 'floor')}`;
+  } else if (tab === 'pets') {
+    const mine = PETS.filter(usable), others = PETS.filter(it => !usable(it));
+    p.innerHTML = `<p class="muted" style="margin-top:0">Pets you own can live in your house and wander around. (${draft.pets.length}/${MAX_PETS} living here)</p>
+      ${mine.length ? `<div class="hitems">${mine.map(it => {
+        const home = draft.pets.includes(it.id);
+        return `<div class="hitem pet-pick"><div class="pic">${petSVG(it)}</div><div class="nm">${esc(it.name)}</div>
+          <button class="btn small ${home ? 'primary' : ''}" data-pet="${esc(it.id)}">${home ? '✓ Lives here' : '+ Move in'}</button></div>`;
+      }).join('')}</div>` : '<p>You don’t have any pets yet.</p>'}
+      ${others.length ? `<h3>More pets in the <a href="shop.html">Shop</a></h3><div class="hitems">${others.map(it =>
+        `<div class="hitem pet-pick"><div class="pic">${petSVG(it)}</div><div class="nm">${esc(it.name)}</div><div class="price">🪙 ${fmt(it.price)}</div></div>`).join('')}</div>` : ''}`;
   } else if (tab === 'outside') {
     p.innerHTML = `<p class="muted" style="margin-top:0">Your cottage’s roof in the class village. All of them are free!</p>
       <div class="hitems">${EXTERIORS.map((_, i) => `<button class="hitem ext ${draft.ext === i ? 'sel' : ''}" data-ext="${i}"><div class="pic">${houseSVG(i)}</div></button>`).join('')}</div>`;
@@ -120,6 +135,14 @@ $('#panel').addEventListener('click', async e => {
   if (add) return addItem(HOUSE_BY_ID[add.dataset.add]);
   const pat = e.target.closest('[data-pat]');
   if (pat) { const [key, id] = pat.dataset.pat.split(':'); draft[key] = id; renderRoom(); return renderPanel(); }
+  const pet = e.target.closest('[data-pet]');
+  if (pet) {
+    const id = pet.dataset.pet, i = draft.pets.indexOf(id);
+    if (i >= 0) draft.pets.splice(i, 1);
+    else if (draft.pets.length >= MAX_PETS) return note(`Up to ${MAX_PETS} pets can live in your house.`, false);
+    else draft.pets.push(id);
+    renderRoom(); return renderPanel();
+  }
   const ext = e.target.closest('[data-ext]');
   if (ext) { draft.ext = +ext.dataset.ext; renderRoom(); return renderPanel(); }
   const buy = e.target.closest('[data-buy]');

@@ -38,7 +38,7 @@ their iPads while the game runs on the projector. Playing earns coins to spend i
   +30/20/10 for the top 3, +25 if the class beats the boss** (max 300 per game).
 - Coins are only awarded when **you are signed in on the projector** as a teacher. The lobby shows
   "Coins: on" or "Coins: off".
-- The shop has hats, outfits, capes, face items and pets (a hero can wear two pets at once) (30 items, 50–400 coins). Students can try
+- The shop has hats, outfits, capes, face items and 19 pets (a hero can wear two pets at once) (50–500 coins). Students can try
   anything on before buying. Prices live in the database, so they can't be changed from a browser.
 - On **Students & coins** you can give bonus coins (or take some away with a minus number).
 - Guests can still play every game; they just don't earn coins.
@@ -66,6 +66,8 @@ their iPads while the game runs on the projector. Playing earns coins to spend i
   name, hero and house. There are no messages or reactions.
 - **Furniture:** a few free starter pieces, more in the **Store** (25–400 coins), wallpapers and
   floors, and 6 free house colors. Up to 4 of each piece, 40 things per house.
+- **🐾 House pets:** on the **Pets** tab of My House, students pick up to 4 pets they own to live in
+  their house. The pets wander around the room, in the editor and when classmates visit.
 - **Milestone furniture** can't be bought, only earned by learning: join a class (Welcome Mat),
   play 1 / 10 / 25 games (Bronze / Silver / Gold Trophy), 100 right answers (Telescope), 10 practice
   sessions (Study Desk), a 5-day practice streak (Streak Torch), master 20 / 75 practice questions

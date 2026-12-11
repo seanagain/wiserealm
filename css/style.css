@@ -728,6 +728,14 @@ dialog { background: var(--panel); color: var(--text); border: 4px solid var(--f
 .room-wrap { position: relative; cursor: pointer; touch-action: manipulation; border: 4px solid var(--ink); box-shadow: 0 0 0 4px var(--frame); }
 .room-svg { display: block; width: 100%; height: auto; }
 .room-sel { position: absolute; outline: 3px dashed var(--gold); outline-offset: 2px; pointer-events: none; animation: selBlink 1s steps(2) infinite; }
+.room-pets { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.room-pet { position: absolute; transition-property: left, top; transition-timing-function: linear; }
+.room-pet .pet-svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 1px 0 rgba(0,0,0,.25)); }
+.room-pet.flip .pet-svg { transform: scaleX(-1); }
+.room-pet.walking .pet-svg { animation: petHop .32s steps(2) infinite; }
+@keyframes petHop { 50% { translate: 0 -12%; } }
+@media (prefers-reduced-motion: reduce) { .room-pet { transition: none; } .room-pet.walking .pet-svg { animation: none; } }
+.pet-pick .pic .pet-svg { width: 60%; margin: auto; }
 @keyframes selBlink { 50% { outline-color: #fff; } }
 .room-tools { min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center; }
 .room-tools .btn[data-mv] { min-width: 44px; }

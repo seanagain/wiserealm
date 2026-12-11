@@ -273,6 +273,7 @@ function demoHouses() {
     async saveHouse(house) {
       const p = demoProfile();
       for (const e of house.items || []) if (!canUse(HOUSE_BY_ID[e[0]], p.owned, p.unlocked || [])) throw new Error('You can’t use that yet.');
+      for (const id of house.pets || []) if (!canUse(ITEM_BY_ID[id], p.owned)) throw new Error('You don’t have that pet yet.');
       save('wr_demo_house', normalizeHouse(house)); return true;
     },
     async classVillage(cls) {

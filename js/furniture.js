@@ -6,10 +6,11 @@
 // Floor furniture stands on its tile row (its picture can be taller than one tile);
 // wall furniture hangs on the wall rows. A house is saved as
 //   { wall, floor, ext, items: [[id, x, y, flip], ...] }
-import { makeGrid, gridRects, avatarSVG } from './avatar.js';
+import { makeGrid, gridRects, avatarSVG, petSVG } from './avatar.js';
+import { ITEM_BY_ID } from './items.js';
 import { EXTERIORS, houseGrid, castleGrid } from './village-art.js';
 
-export const ROOM_W = 12, ROOM_H = 9, WALL_ROWS = 3, TILE = 8, MAX_ITEMS = 40, MAX_COPIES = 4;
+export const ROOM_W = 12, ROOM_H = 9, WALL_ROWS = 3, TILE = 8, MAX_ITEMS = 40, MAX_COPIES = 4, MAX_PETS = 4;
 
 const K = '#1b1430';
 
@@ -166,7 +167,14 @@ export function normalizeHouse(h, allowed = () => true) {
     const [x, y] = clampPos(it, e[1], e[2]);
     items.push([it.id, x, y, e[3] ? 1 : 0]);
   }
-  return { wall, floor, ext, items };
+  // pets the student owns that live in this house (shop pets, not furniture)
+  const pets = [];
+  for (const id of Array.isArray(h.pets) ? h.pets : []) {
+    const it = ITEM_BY_ID[id];
+    if (pets.length >= MAX_PETS || !it || it.slot !== 'pet' || pets.includes(id) || !allowed(it)) continue;
+    pets.push(id);
+  }
+  return { wall, floor, ext, items, pets };
 }
 
 // ---------- Drawing ----------
@@ -234,4 +242,44 @@ export function houseSVG(ext = 0, big = false) {
   return `<svg class="house-svg" viewBox="0 0 ${g[0].length} ${g.length}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">${gridRects(g)}</svg>`;
 }
 
-export { avatarSVG };
+export { avatarSVG, petSVG };
+
+// ---------- Pets wandering around the room ----------
+// The pets are small pictures laid over the room, so they can walk without redrawing it.
+// Put petsLayer(house) inside a box with position: relative, then call wanderPets(box).
+const RPX = ROOM_W * TILE, RPY = ROOM_H * TILE;
+const petSize = it => ({ w: Math.max(...it.rows.map(r => r.length)), h: it.rows.length });
+function petSpot(it) {
+  const { w, h } = petSize(it);
+  const x = 3 + Math.random() * (RPX - w - 6);
+  const bottom = WALL_ROWS * TILE + h + 2 + Math.random() * (RPY - WALL_ROWS * TILE - h - 4);
+  return { x, y: bottom - h };
+}
+export function petsLayer(house) {
+  const pets = normalizeHouse(house).pets.map(id => ITEM_BY_ID[id]);
+  return `<div class="room-pets">${pets.map(it => {
+    const { w } = petSize(it), s = petSpot(it);
+    return `<div class="room-pet" data-pet="${it.id}" title="${it.name}" style="left:${(100 * s.x) / RPX}%;top:${(100 * s.y) / RPY}%;width:${(100 * w) / RPX}%">${petSVG(it)}</div>`;
+  }).join('')}</div>`;
+}
+export function wanderPets(root) {
+  const layer = (root.querySelector && root.querySelector('.room-pets')) || root; // stops by itself once this room is redrawn
+  const step = () => {
+    if (!layer.isConnected) return clearInterval(timer);
+    layer.querySelectorAll('.room-pet').forEach(el => {
+      if (Math.random() < 0.45 || el.classList.contains('walking')) return; // pets like to sit still too
+      const it = ITEM_BY_ID[el.dataset.pet]; if (!it) return;
+      const s = petSpot(it), oldX = parseFloat(el.style.left) || 0, newX = (100 * s.x) / RPX;
+      const dist = Math.hypot(newX - oldX, (100 * s.y) / RPY - (parseFloat(el.style.top) || 0));
+      const secs = Math.max(0.8, Math.min(4, dist / 12));
+      el.style.transitionDuration = secs + 's';
+      el.classList.toggle('flip', (newX > oldX) !== (it.faces === 'r')); // most pets look left; turn them to face where they walk
+      el.classList.add('walking');
+      el.style.left = newX + '%'; el.style.top = (100 * s.y) / RPY + '%';
+      setTimeout(() => el.classList.remove('walking'), secs * 1000);
+    });
+  };
+  const timer = setInterval(step, 1800);
+  setTimeout(step, 300);
+  return () => clearInterval(timer);
+}

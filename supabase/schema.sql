@@ -1097,6 +1097,7 @@ create or replace function public.save_house(p_house jsonb) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); prof public.profiles; teach boolean := public.is_teacher();
   e jsonb; items jsonb := '[]'::jsonb; cnt jsonb := '{}'::jsonb; x int; y int; c int; w text; f text; ext int := 0;
+  pets jsonb := '[]'::jsonb; pid text;
 begin
   if me is null then raise exception 'Not signed in'; end if;
   perform public.my_profile();
@@ -1119,8 +1120,18 @@ begin
       items := items || jsonb_build_array(jsonb_build_array(e ->> 0, x, y, case when e ->> 3 in ('1', 'true') then 1 else 0 end));
     end loop;
   end if;
+  -- pets living in the house: up to 4 of the student's own shop pets
+  if jsonb_typeof(p_house -> 'pets') = 'array' then
+    if jsonb_array_length(p_house -> 'pets') > 4 then raise exception 'Up to 4 pets can live in a house'; end if;
+    for e in select * from jsonb_array_elements(p_house -> 'pets') loop
+      if jsonb_typeof(e) <> 'string' then raise exception 'Invalid house'; end if;
+      pid := e #>> '{}';
+      if not public.house_item_ok(pid, 'pet', prof.owned, prof.unlocked, teach) then raise exception 'You don''t have that pet yet'; end if;
+      if not pets ? pid then pets := pets || jsonb_build_array(pid); end if;
+    end loop;
+  end if;
   insert into public.houses (user_id, data, updated_at)
-    values (me, jsonb_build_object('wall', w, 'floor', f, 'ext', ext, 'items', items), now())
+    values (me, jsonb_build_object('wall', w, 'floor', f, 'ext', ext, 'items', items, 'pets', pets), now())
     on conflict (user_id) do update set data = excluded.data, updated_at = now();
   return true;
 end $$;
@@ -1318,6 +1329,14 @@ insert into public.shop_items (id, slot, name, price, milestone) values
   ('pet_robot', 'pet', 'Robot', 320, null),
   ('pet_fox', 'pet', 'Fox', 240, null),
   ('pet_phoenix', 'pet', 'Phoenix', 500, null),
+  ('pet_turtle', 'pet', 'Turtle', 160, null),
+  ('pet_frog', 'pet', 'Frog', 140, null),
+  ('pet_hamster', 'pet', 'Hamster', 170, null),
+  ('pet_panda', 'pet', 'Panda', 280, null),
+  ('pet_octopus', 'pet', 'Octopus', 300, null),
+  ('pet_bee', 'pet', 'Bumblebee', 190, null),
+  ('pet_axolotl', 'pet', 'Axolotl', 270, null),
+  ('pet_unicorn', 'pet', 'Unicorn', 450, null),
   ('emote_hi', 'emote', 'Hi!', 0, null),
   ('emote_gg', 'emote', 'GG', 0, null),
   ('emote_nice', 'emote', 'Nice one!', 0, null),
@@ -1381,7 +1400,7 @@ insert into public.shop_items (id, slot, name, price, milestone) values
   ('fl_check', 'floor', 'Checkerboard', 60, null),
   ('fl_grass', 'floor', 'Indoor Grass', 80, null)
 on conflict (id) do update set slot = excluded.slot, name = excluded.name, price = excluded.price, milestone = excluded.milestone;
-delete from public.shop_items where id not in ('hat_top', 'hat_pirate', 'hat_viking', 'hat_chef', 'hat_frog', 'hat_halo', 'hat_flowers', 'hat_dragon', 'top_armor', 'top_tux', 'top_robe', 'top_jersey', 'top_hawaii', 'top_hoodie', 'cape_red', 'cape_royal', 'cape_shadow', 'cape_ice', 'cape_gold', 'acc_glasses', 'acc_patch', 'acc_stache', 'acc_mask', 'acc_monocle', 'acc_shades', 'pet_slime', 'pet_cat', 'pet_owl', 'pet_duck', 'pet_dragon', 'hat_cowboy', 'hat_party', 'hat_bunny', 'hat_cat', 'hat_astro', 'hat_grad', 'hat_santa', 'hat_mushroom', 'top_space', 'top_super', 'top_lab', 'top_pirate', 'top_rainbow', 'cape_ember', 'cape_forest', 'cape_galaxy', 'acc_clown', 'acc_fangs', 'acc_hearts', 'acc_bandage', 'acc_freckles', 'pet_penguin', 'pet_bunny', 'pet_ghost', 'pet_robot', 'pet_fox', 'pet_phoenix', 'emote_hi', 'emote_gg', 'emote_nice', 'emote_67', 'emote_sheesh', 'emote_bruh', 'emote_oof', 'emote_bigbrain', 'emote_letsgo', 'emote_aura', 'emote_thanks', 'emote_hype', 'emote_dance', 'emote_mindblown', 'emote_clutch', 'emote_freeze', 'emote_respect', 'emote_knewit', 'emote_twist', 'f_bed', 'f_chair', 'f_table', 'f_rug', 'f_plant', 'f_lamp', 'f_beanbag', 'f_rug_star', 'f_desk', 'f_guitar', 'f_bookshelf', 'f_fridge', 'f_sofa', 'f_tv', 'f_fishtank', 'f_fireplace', 'f_piano', 'f_arcade', 'f_throne', 'f_clock', 'f_poster', 'f_shelf', 'f_window', 'f_painting', 'm_mat', 'm_trophy1', 'm_trophy2', 'm_trophy3', 'm_telescope', 'm_studydesk', 'm_torch', 'm_wisdom', 'm_globe', 'w_plain', 'w_blue', 'w_stripes', 'w_brick', 'w_stars', 'fl_wood', 'fl_tile', 'fl_carpet', 'fl_check', 'fl_grass');
+delete from public.shop_items where id not in ('hat_top', 'hat_pirate', 'hat_viking', 'hat_chef', 'hat_frog', 'hat_halo', 'hat_flowers', 'hat_dragon', 'top_armor', 'top_tux', 'top_robe', 'top_jersey', 'top_hawaii', 'top_hoodie', 'cape_red', 'cape_royal', 'cape_shadow', 'cape_ice', 'cape_gold', 'acc_glasses', 'acc_patch', 'acc_stache', 'acc_mask', 'acc_monocle', 'acc_shades', 'pet_slime', 'pet_cat', 'pet_owl', 'pet_duck', 'pet_dragon', 'hat_cowboy', 'hat_party', 'hat_bunny', 'hat_cat', 'hat_astro', 'hat_grad', 'hat_santa', 'hat_mushroom', 'top_space', 'top_super', 'top_lab', 'top_pirate', 'top_rainbow', 'cape_ember', 'cape_forest', 'cape_galaxy', 'acc_clown', 'acc_fangs', 'acc_hearts', 'acc_bandage', 'acc_freckles', 'pet_penguin', 'pet_bunny', 'pet_ghost', 'pet_robot', 'pet_fox', 'pet_phoenix', 'pet_turtle', 'pet_frog', 'pet_hamster', 'pet_panda', 'pet_octopus', 'pet_bee', 'pet_axolotl', 'pet_unicorn', 'emote_hi', 'emote_gg', 'emote_nice', 'emote_67', 'emote_sheesh', 'emote_bruh', 'emote_oof', 'emote_bigbrain', 'emote_letsgo', 'emote_aura', 'emote_thanks', 'emote_hype', 'emote_dance', 'emote_mindblown', 'emote_clutch', 'emote_freeze', 'emote_respect', 'emote_knewit', 'emote_twist', 'f_bed', 'f_chair', 'f_table', 'f_rug', 'f_plant', 'f_lamp', 'f_beanbag', 'f_rug_star', 'f_desk', 'f_guitar', 'f_bookshelf', 'f_fridge', 'f_sofa', 'f_tv', 'f_fishtank', 'f_fireplace', 'f_piano', 'f_arcade', 'f_throne', 'f_clock', 'f_poster', 'f_shelf', 'f_window', 'f_painting', 'm_mat', 'm_trophy1', 'm_trophy2', 'm_trophy3', 'm_telescope', 'm_studydesk', 'm_torch', 'm_wisdom', 'm_globe', 'w_plain', 'w_blue', 'w_stripes', 'w_brick', 'w_stars', 'fl_wood', 'fl_tile', 'fl_carpet', 'fl_check', 'fl_grass');
 -- END SHOP ITEMS
 
 -- Tell Supabase's API to pick up new and changed functions right away.

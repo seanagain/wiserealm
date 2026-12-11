@@ -274,6 +274,15 @@ const WEAPON_LAYERS = {
   ninja: { y: 12, rows: ['.................M', '................mMm', '...............MMKMM', '................mMm', '.................M'] },
 };
 
+// A pet on its own, at its natural size (used for pets living in a house).
+const PET_PAL = { K: INK, W: '#ffffff', E: '#1a1226', D: '#3b2a20', B: '#4a2f1d', G: '#ffd23f', g: '#c9961a', M: '#e3e8ef', m: '#8b95a7', R: '#e63946', o: 'rgba(0,0,0,.3)' };
+export function petSVG(it, extraClass = '') {
+  const w = Math.max(...it.rows.map(r => r.length)), h = it.rows.length;
+  const g = makeGrid(w, h);
+  paint(g, { rows: it.rows }, Object.assign({}, PET_PAL, it.pal));
+  return `<svg class="pet-svg ${extraClass}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${gridRects(g)}</svg>`;
+}
+
 export function avatarSVG(a, extraClass = '') {
   a = normalizeAvatar(a);
   const skin = SKINS[a.skin], col = COLORS[a.color], hc = COLORS[a.hc];

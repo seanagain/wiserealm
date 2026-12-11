@@ -96,7 +96,7 @@ export const ITEMS = [
     'K...K..', 'KOKOK..', 'KEOEK..', 'KOPOK.K', 'KOOOKKO', 'KoOoKK.', '.K.K...'] },
   { id: 'pet_owl', slot: 'pet', name: 'Owl', price: 250, abs: true, y: 17, x: 0, pal: { B: '#8d6346', b: '#5c3a21', W: '#ffffff', E: '#1a1226', o: '#ffa62b' }, rows: [
     'K...K', 'KBBBK', 'WEBEW', 'KBoBK', 'KBbBK', 'KbbbK', '.K.K.'] },
-  { id: 'pet_duck', slot: 'pet', name: 'Duck', price: 120, abs: true, y: 18, x: 0, pal: { Y: '#ffd23f', y: '#e0a800', O: '#ff7b00', E: '#1a1226' }, rows: [
+  { id: 'pet_duck', slot: 'pet', faces: 'r', name: 'Duck', price: 120, abs: true, y: 18, x: 0, pal: { Y: '#ffd23f', y: '#e0a800', O: '#ff7b00', E: '#1a1226' }, rows: [
     '..KKK..', '.KYYEK.', '.KYYYOO', 'KKYYYK.', 'KyYYYYK', '.KKKKK.'] },
   { id: 'pet_dragon', slot: 'pet', name: 'Baby Dragon', price: 400, abs: true, y: 16, x: 0, pal: { R: '#8e44ad', r: '#5b2c6f', Y: '#ffd23f', E: '#1a1226', W: '#ffffff' }, rows: [
     '.K.....', 'KrK.KK.', 'KRRKRRK', 'KRWERRK', '.KRRRYK', 'KRRRRK.', 'KRKKRK.', '.K..K..'] },
@@ -152,6 +152,23 @@ export const ITEMS = [
     'K...K..', 'KOKOK..', 'KEOEK..', 'KWKWK.K', 'KOOOKKO', 'KOOOKOW', '.K.K.K.'] },
   { id: 'pet_phoenix', slot: 'pet', name: 'Phoenix', price: 500, abs: true, y: 15, x: 0, pal: { R: '#ff5a1f', Y: '#ffd23f', E: '#1a1226', O: '#fff3b0' }, rows: [
     '..Y..', '.YRY.', 'YRERY', 'RRRRO', 'YRRRRY', 'YYRRYY', '.YRRY.', '..YY..'] },
+  // ---------- Pets, wave 3 ----------
+  { id: 'pet_turtle', slot: 'pet', faces: 'r', name: 'Turtle', price: 160, abs: true, y: 19, x: 0, pal: { G: '#3c9a47', g: '#256b30', H: '#9bd770', E: '#1a1226' }, rows: [
+    '.KKK.KK', 'KGgGKHK', 'KgGgKEK', 'KKKKKK.', '.H..H..'] },
+  { id: 'pet_frog', slot: 'pet', name: 'Frog', price: 140, abs: true, y: 18, x: 0, pal: { G: '#4caf50', W: '#ffffff', E: '#1a1226', R: '#ff6b6b' }, rows: [
+    '.K...K.', 'KWK.KWK', 'KEGGGEK', 'KGGGGGK', 'KGRRRGK', '.KK.KK.'] },
+  { id: 'pet_hamster', slot: 'pet', name: 'Hamster', price: 170, abs: true, y: 18, x: 0, pal: { O: '#e0a060', W: '#fff4e0', P: '#ff8fab', E: '#1a1226' }, rows: [
+    '.K...K.', 'KPKKKPK', 'KOEOEOK', 'KWOPOWK', 'KOWWWOK', '.KKKKK.'] },
+  { id: 'pet_panda', slot: 'pet', name: 'Panda', price: 280, abs: true, y: 17, x: 0, pal: { W: '#ffffff', D: '#2b2b33' }, rows: [
+    'KK...KK', 'KKWWWKK', 'KWDWDWK', 'KWWKWWK', 'KDWWWDK', 'KDWWWDK', '.KK.KK.'] },
+  { id: 'pet_octopus', slot: 'pet', name: 'Octopus', price: 300, abs: true, y: 17, x: 0, pal: { P: '#c77dff', p: '#9d4edd', E: '#1a1226' }, rows: [
+    '.KKKKK.', 'KPPPPPK', 'KPEPEPK', 'KPPPPPK', 'KPpPpPK', 'KPKPKPK', 'K.K.K.K'] },
+  { id: 'pet_bee', slot: 'pet', faces: 'r', name: 'Bumblebee', price: 190, abs: true, y: 18, x: 0, pal: { Y: '#ffd23f', D: '#22222b', W: '#d6f0ff', E: '#1a1226' }, rows: [
+    '.WW.WW.', '.KWKWK.', 'KYDYDYK', 'KYDYDEK', 'KYDYDYK', '.KKKKKK'] },
+  { id: 'pet_axolotl', slot: 'pet', name: 'Axolotl', price: 270, abs: true, y: 18, x: 0, pal: { P: '#ffb3c6', p: '#ff8fab', R: '#ff4d6d', E: '#1a1226' }, rows: [
+    'R.KKK.R', 'RKPPPKR', 'RKEPEKR', '.KPpPK.', 'KPPPPPK', '.K.K.KK'] },
+  { id: 'pet_unicorn', slot: 'pet', faces: 'r', name: 'Unicorn', price: 450, abs: true, y: 16, x: 0, pal: { W: '#ffffff', Y: '#ffd23f', P: '#ff8fab', B: '#4cc9f0', E: '#1a1226' }, rows: [
+    '....Y..', '...KYK.', '..PKWWK', '.PBKWEK', 'KWWWWWK', 'KWWWWK.', 'KWKKWK.', '.K..K..'] },
 ];
 
 // ---------- Emotes: reactions students can send between questions ----------
