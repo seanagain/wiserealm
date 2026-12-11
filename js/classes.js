@@ -3,6 +3,8 @@ import { $, $$, esc, fmt, show } from './common.js';
 import { accounts } from './supa.js';
 import { newSet, upsertSet, getSets, isSample } from './sets.js';
 import { barChart, sparkline, pctBar, enableTips } from './charts.js';
+import { challengeCard, bigScreen, animateBars } from './challenge.js';
+import { BOSSES } from './boss.js';
 
 const MODE_NAMES = { raid: 'Boss Raid', corners: 'Four Corners', treasure: 'Treasure Hunt', maze: 'Mr. C’s Maze', territory: 'Territory Battle', kart: 'Quiz Kart Rally', ctf: 'Capture the Flag', garden: 'Potion Garden', slides: 'Slide Quest' };
 const day = d => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '-');
@@ -82,11 +84,12 @@ async function openClass(id) {
 
 async function renderClass() {
   const c = current;
-  const [overview, sessions, hard, practice, assigned] = await Promise.all([
+  const [overview, sessions, hard, practice, assigned, challenge] = await Promise.all([
     accounts.classOverview(c.id), accounts.classSessions(c.id), accounts.hardQuestions(c.id),
     accounts.classPractice(c.id).catch(() => []), accounts.classAssignedSets(c.id).catch(() => []),
+    accounts.classChallenge(c.id).catch(() => null),
   ]);
-  cache = { overview, sessions, hard, practice, assigned };
+  cache = { overview, sessions, hard, practice, assigned, challenge };
   const totalC = overview.reduce((s, r) => s + r.correct, 0), totalQ = overview.reduce((s, r) => s + r.total, 0);
   const active = overview.filter(r => r.games > 0).length;
   const review = hard.filter(q => q.pct !== null && q.pct < 60).length;
@@ -113,6 +116,7 @@ async function renderClass() {
       <button class="btn ${tab === 'games' ? 'primary' : ''}" data-tab="games">Game history</button>
       <button class="btn ${tab === 'review' ? 'primary' : ''}" data-tab="review">What to reteach</button>
       <button class="btn ${tab === 'practice' ? 'primary' : ''}" data-tab="practice">Practice at home</button>
+      <button class="btn ${tab === 'challenge' ? 'primary' : ''}" data-tab="challenge">🏆 Class Challenge</button>
     </div>
     <div class="card" style="padding:18px" id="cvPanel"></div>`;
   renderTab();
@@ -167,6 +171,8 @@ function renderTab() {
       try { await accounts.assignSet(current.id, cb.dataset.set, cb.checked); msg.textContent = cb.checked ? 'Assigned! Students can practice it now.' : 'Removed from practice.'; cache.assigned = await accounts.classAssignedSets(current.id); }
       catch (e) { cb.checked = !cb.checked; msg.textContent = e.message; }
     }));
+  } else if (tab === 'challenge') {
+    renderChallenge(panel);
   } else if (tab === 'games') {
     panel.innerHTML = sessions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>When</th><th>Game</th><th>Question set</th><th>Players</th><th>Accuracy</th><th></th></tr></thead><tbody>
       ${sessions.map(s => `<tr class="clickable" data-session="${s.id}"><td>${when(s.played_at)}</td><td>${esc(MODE_NAMES[s.mode] || s.mode)}</td><td>${esc(s.set_title || '')}</td>
@@ -191,6 +197,74 @@ function renderTab() {
     };
   }
 }
+
+// ---------- Class Challenge ----------
+function renderChallenge(panel) {
+  const { challenge: ch, assigned } = cache;
+  const running = ch && ch.active;
+  const form = `<h3 style="margin-top:${running ? '18px' : '0'}">${ch ? 'Start a new challenge' : 'Start a Class Challenge'}</h3>
+    <p class="muted" style="margin-top:0">Set a goal of right answers. Every right answer your students get in Practice at home, on the set you pick, wears down the boss's health.
+      Students see the class total on their Practice page. Only one challenge runs at a time${running ? ', so starting a new one ends the current one' : ''}.</p>
+    ${assigned.length ? `<div class="ch-form">
+      <label>Name <input class="input" id="chTitle" maxlength="60" value="${esc(current.name)} vs. the boss"></label>
+      <label>Question set <select class="input" id="chSet"><option value="">Any set assigned to this class</option>
+        ${assigned.map(a => `<option value="${esc(a.set_id)}">${esc(a.title)}</option>`).join('')}</select></label>
+      <label>Goal (right answers) <input class="input" id="chGoal" type="number" min="10" max="100000" step="10" value="${Math.max(50, (cache.overview.length || 20) * 25)}"></label>
+      <label>Days <input class="input" id="chDays" type="number" min="1" max="30" value="7"></label>
+      <label>Boss <select class="input" id="chBoss">${BOSSES.map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join('')}</select></label>
+      <button class="btn primary" id="chStart">${running ? 'Start new challenge' : 'Start challenge'}</button>
+    </div><p class="muted" style="font-size:.85rem">About 25 right answers per student makes a good week. Sessions answered impossibly fast don't count.</p>`
+      : '<p>First tick a set under <b>Practice at home</b>, so students have something to practice.</p>'}
+    <div id="chMsg" class="muted" style="min-height:1.2em"></div>`;
+  const helpers = ch && ch.top.length ? `<h3>Helpers</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Student</th><th>Right answers</th></tr></thead><tbody>
+      ${ch.top.map((h, i) => `<tr><td>${i + 1}</td><td>${esc(h.name)}</td><td>${fmt(h.n)}</td></tr>`).join('')}</tbody></table></div>` : '';
+  panel.innerHTML = ch ? `${challengeCard(ch, { teacher: true })}
+      <div class="flex" style="margin-top:12px">
+        <button class="btn primary" id="chBigBtn">📺 Show on big screen</button>
+        ${ch.active ? '<button class="btn" id="chStop">End challenge now</button>' : ''}
+        ${ch.done && !ch.rewarded ? `<span class="flex"><button class="btn" id="chReward">🪙 Give each helper</button>
+          <input class="input" id="chCoins" type="number" min="1" max="100" value="20" style="width:80px"> coins</span>` : ''}
+      </div>
+      ${helpers}${ch.active ? '' : form}${ch.active ? `<details style="margin-top:14px"><summary style="cursor:pointer">Start a different challenge instead</summary>${form}</details>` : ''}`
+    : form;
+  const msg = t => { const m = $('#chMsg'); if (m) m.textContent = t; else alert(t); };
+  const redo = async v => { cache.challenge = v === undefined ? await accounts.classChallenge(current.id) : v; renderChallenge(panel); };
+  const start = $('#chStart');
+  if (start) start.onclick = async () => {
+    start.disabled = true;
+    try {
+      await redo(await accounts.startChallenge(current.id, $('#chSet').value || null, $('#chTitle').value, +$('#chGoal').value, +$('#chDays').value, +$('#chBoss').value));
+    } catch (e) { start.disabled = false; msg(e.message); }
+  };
+  const stop = $('#chStop');
+  if (stop) stop.onclick = async () => {
+    if (!confirm('End this challenge now? Right answers after this won’t count.')) return;
+    try { await redo(await accounts.stopChallenge(ch.id)); } catch (e) { alert(e.message); }
+  };
+  const rw = $('#chReward');
+  if (rw) rw.onclick = async () => {
+    const n = +$('#chCoins').value;
+    if (!confirm(`Give ${n} coins to each of the ${ch.helpers} student${ch.helpers === 1 ? '' : 's'} who helped?`)) return;
+    try { const k = await accounts.rewardChallenge(ch.id, n); await redo(); alert(`Done. ${k} student${k === 1 ? '' : 's'} got ${n} coins.`); } catch (e) { alert(e.message); }
+  };
+  const big = $('#chBigBtn');
+  if (big) big.onclick = () => openBigScreen(ch);
+}
+
+function openBigScreen(ch) {
+  const o = $('#chBig');
+  $('#chBigBody').innerHTML = bigScreen(ch);
+  o.classList.add('on');
+  animateBars(o);
+  if (o.requestFullscreen) o.requestFullscreen().catch(() => {});
+}
+function closeBigScreen() {
+  $('#chBig').classList.remove('on');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$('#chBigClose').onclick = closeBigScreen;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#chBig').classList.contains('on')) closeBigScreen(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) $('#chBig').classList.remove('on'); });
 
 async function openStudent(uid) {
   const d = await accounts.studentDetail(current.id, uid);

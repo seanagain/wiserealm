@@ -144,6 +144,19 @@ their iPads while the game runs on the projector. Playing earns coins to spend i
   impossibly fast answering).
 - The **Practice at home** tab shows each student's sessions, minutes, mastery and streak.
 
+### 🏆 Class Challenge (a shared class goal)
+
+- Open a class → **🏆 Class Challenge** → name it, pick a set (or any set assigned to the class),
+  a goal of right answers, how many days (1 to 30) and a boss → **Start challenge**.
+- Every right answer a class member gets in Practice at home, on that set, while the challenge runs,
+  wears down the boss's health bar. Sessions answered impossibly fast don't count.
+- Students see the boss, the class total, their own share and the top 5 helpers on their Practice page
+  and their profile. Only one challenge runs per class; starting a new one ends the old one.
+- **📺 Show on big screen** puts the boss, the health bar and the top 10 helpers on the projector
+  (Monday morning recap). **End challenge now** stops it early.
+- Once the goal is reached, **🪙 Give each helper** gives every student who helped 1 to 100 coins, once.
+- Saved in the database only (no live messages), so it works for homework across the week.
+
 ## Try it right now (Local Test Mode / Preview)
 
 Without Supabase settings, games only connect tabs in the same browser, and accounts run in
@@ -379,6 +392,7 @@ js/village-art.js      medieval pixel art: cottages, the castle, trees, well...
 js/classes.js          teacher classes & progress dashboard
 js/charts.js           small progress charts
 js/practice.js         practice hub (practice.html)
+js/challenge.js        Class Challenge boss card and big-screen view
 js/solo/*.js           the five single-player study games
 js/nozoom.js           stops iPad Safari zooming in on fast taps (game pages)
 js/items.js            shop items (pixel art + prices)
