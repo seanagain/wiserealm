@@ -936,3 +936,14 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .gp-rate .st { font-size: 1.15rem; letter-spacing: 0; }
 .gp-rate .why { font-size: .78rem; }
 .game-pick[open] { max-height: 94vh; overflow-y: auto; }
+
+/* Potion Garden (projector) */
+.gd-score .vs { color: #8bb34a; }
+.gd-zz { position: absolute; right: -14px; top: -14px; font-size: 16px; display: none; animation: bob 1.2s ease-in-out infinite; pointer-events: none; }
+.mz-hero.asleep .gd-zz { display: block; }
+.mz-hero.asleep .av-wrap { opacity: .6; transform: rotate(-80deg) translateY(20%); }
+.gd-burst { position: absolute; width: calc(var(--tile) * var(--r)); aspect-ratio: 1; transform: translate(-50%, -50%) !important; z-index: 2; pointer-events: none;
+  background: linear-gradient(var(--c), var(--c)) center / 34% 100% no-repeat, linear-gradient(var(--c), var(--c)) center / 100% 34% no-repeat;
+  animation: gdBurst .9s ease-out forwards; }
+.gd-burst.team1 { --c: rgba(255, 140, 170, .85); } .gd-burst.team2 { --c: rgba(140, 190, 255, .85); }
+@keyframes gdBurst { from { opacity: 1; filter: brightness(2); scale: .3; } 40% { opacity: .9; scale: 1; } to { opacity: 0; scale: 1.05; } }

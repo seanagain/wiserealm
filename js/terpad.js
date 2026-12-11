@@ -5,7 +5,7 @@
 // second (tt) with the paint and everyone's positions. Between updates the iPad moves the
 // student's own hero itself, with the same rules as the projector, so steering feels instant.
 // The projector stays in charge: if it disagrees about where the hero is, the iPad snaps to it.
-import { mapSVG, paintCell, decodeMap, decodeOwn, heroTag, isBase, TEAMS } from './terview.js';
+import { mapSVG, paintCell, decodeMap, decodeOwn, decodeWeeds, heroTag, isBase, TEAMS } from './terview.js';
 
 const STEP_MS = 200, LOOP_MS = 60;
 const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
@@ -13,7 +13,7 @@ const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 export function createTerPad({ box, getCode, pid, avatarSVG, toHost, getDir, canMove, active }) {
   let T = null, ver = null, roster = [], meIdx = -1, els = [];
   let me = null, team = 0, flags = 0, ink = 0, hist = [], lastStep = 0, lastMove = 0, askedAt = 0;
-  let free = false; // Capture the Flag: no painting, and you can walk anywhere
+  let free = false; // Capture the Flag and Potion Garden: no painting as you walk, and you can walk anywhere
   const pending = new Map(); // tiles this iPad painted that the projector hasn't confirmed yet
   let shown = '';            // paint currently drawn, one digit per tile
 
@@ -76,7 +76,12 @@ export function createTerPad({ box, getCode, pid, avatarSVG, toHost, getDir, can
       if (T.own[y][x] === team || now - t > 2000) pending.delete(k);
       else { T.own[y][x] = team; unconfirmed++; }
     }
-    repaint();
+    // Potion Garden: weeds come and go, so redraw the whole map when they change
+    if (m.g !== undefined && decodeWeeds(T, m.g)) {
+      const svg = board().querySelector('svg.mz-walls');
+      if (svg) svg.outerHTML = mapSVG(T, 'pv');
+      shown = T.own.map(r => r.join('')).join('');
+    } else repaint();
     // markers: flags and jails (Capture the Flag)
     const b = board();
     b.querySelectorAll('.tp-mark').forEach(e => e.remove());

@@ -21,6 +21,8 @@ function blocker(k, x, y) {
     case 'water': return R(x, y, 1.02, 1.02, '#173a6b') + R(x + 0.1, y + 0.28, 0.34, 0.09, '#5fd3e8') + R(x + 0.18, y + 0.2, 0.18, 0.09, '#5fd3e8') + R(x + 0.55, y + 0.68, 0.34, 0.09, '#5fd3e8') + R(x + 0.63, y + 0.6, 0.18, 0.09, '#5fd3e8');
     case 'mount': return R(x + 0.05, y + 0.62, 0.9, 0.36, '#6d6475') + R(x + 0.2, y + 0.38, 0.6, 0.26, '#857b8f') + R(x + 0.34, y + 0.14, 0.32, 0.26, '#9c93a6') + R(x + 0.38, y + 0.14, 0.24, 0.1, '#ffffff') + R(x + 0.05, y + 0.9, 0.9, 0.08, '#4d4655');
     case 'hay': return R(x + 0.1, y + 0.28, 0.8, 0.62, '#e2b84a') + R(x + 0.1, y + 0.28, 0.8, 0.1, '#f5d77a') + R(x + 0.3, y + 0.28, 0.07, 0.62, '#b88a2a') + R(x + 0.63, y + 0.28, 0.07, 0.62, '#b88a2a') + R(x + 0.1, y + 0.84, 0.8, 0.06, '#8a6620');
+    // Potion Garden's weeds: a tangled bramble you can clear with a potion
+    case 'hedge': return R(x + 0.04, y + 0.34, 0.92, 0.6, '#3e5a1e') + R(x + 0.1, y + 0.14, 0.36, 0.34, '#55752a') + R(x + 0.52, y + 0.2, 0.38, 0.3, '#4b6a24') + R(x + 0.2, y + 0.5, 0.14, 0.1, '#8bb34a') + R(x + 0.62, y + 0.6, 0.14, 0.1, '#8bb34a') + R(x + 0.42, y + 0.36, 0.08, 0.08, '#b07ad8') + R(x + 0.76, y + 0.42, 0.08, 0.08, '#b07ad8') + R(x + 0.14, y + 0.72, 0.08, 0.08, '#b07ad8') + R(x + 0.04, y + 0.88, 0.92, 0.06, '#2a3f13');
     case 'bush': return R(x + 0.12, y + 0.3, 0.76, 0.6, '#2e7d32') + R(x + 0.25, y + 0.15, 0.5, 0.3, '#388e3c') + R(x + 0.3, y + 0.22, 0.18, 0.12, '#66bb6a') + R(x + 0.12, y + 0.82, 0.76, 0.08, '#1b5e20');
     default: return R(x, y, 1.02, 1.02, '#4a4560') + R(x + 0.15, y + 0.15, 0.7, 0.6, '#6b6585') + R(x + 0.15, y + 0.15, 0.7, 0.15, '#8d87a8');
   }
@@ -69,7 +71,7 @@ export function paintCell(T, x, y, prefix) {
 }
 
 // ---- Sending the map to iPads: one letter per tile ----
-const KIND = { '': '.', rock: 'r', bush: 'b', hay: 'h', water: 'w', mount: 'm' };
+const KIND = { '': '.', rock: 'r', bush: 'b', hay: 'h', water: 'w', mount: 'm', hedge: 'g' };
 const DECO = { '': '.', tree: 't', flower: 'f', sand: 's', bridge: 'B' };
 const unKIND = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
 const unDECO = Object.fromEntries(Object.entries(DECO).map(([k, v]) => [v, k]));
@@ -102,4 +104,15 @@ export function heroTag(code, id) {
   let h = 2166136261;
   for (const c of code + ':' + id) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
   return h.toString(36).slice(0, 6);
+}
+// Potion Garden: which tiles are weeds right now, one digit per tile ('1' = weeds).
+export function decodeWeeds(T, s) {
+  if (typeof s !== 'string' || s.length !== T.W * T.H) return false;
+  let changed = false;
+  for (let y = 0; y < T.H; y++) for (let x = 0; x < T.W; x++) {
+    const weed = s[y * T.W + x] === '1', k = T.kind[y][x];
+    if (weed && k !== 'hedge' && !k) { T.kind[y][x] = 'hedge'; T.rock[y][x] = true; changed = true; }
+    else if (!weed && k === 'hedge') { T.kind[y][x] = ''; T.rock[y][x] = false; changed = true; }
+  }
+  return changed;
 }
