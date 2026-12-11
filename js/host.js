@@ -19,8 +19,9 @@ import territory from './modes/territory.js';
 import kart from './modes/kart.js';
 import ctf from './modes/ctf.js';
 import garden from './modes/garden.js';
+import slides from './modes/slides.js';
 
-export const MODES = { raid, corners, treasure, maze, territory, ctf, garden, kart };
+export const MODES = { raid, corners, treasure, maze, territory, ctf, garden, kart, slides };
 const params = new URLSearchParams(location.search);
 // The game and question set can be switched in the lobby (same room code, same students).
 let set = getSet(params.get('set'));
@@ -777,6 +778,7 @@ async function endQuestion() {
   if (mode.afterReveal) { await mode.afterReveal(ctx); if (flow !== G.flow) return; }
   if (mode.isOver && mode.isOver(ctx)) { await wait(out.overDelay || 0); if (flow === G.flow) endGame(); return; }
   const last = G.qi + 1 >= G.qs.length;
+  if (mode.nextAfterReveal && !last) { next(); return; } // e.g. Slide Quest: the mode already waited for the teacher
   $('#nextBtn').textContent = last ? 'See results ▶' : 'Next question ▶';
   $('#nextBtn').hidden = false;
   if (S.auto) later(next, 5000);

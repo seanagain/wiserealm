@@ -947,3 +947,13 @@ body.emotes-on .play.active { padding-bottom: 92px; }
   animation: gdBurst .9s ease-out forwards; }
 .gd-burst.team1 { --c: rgba(255, 140, 170, .85); } .gd-burst.team2 { --c: rgba(140, 190, 255, .85); }
 @keyframes gdBurst { from { opacity: 1; filter: brightness(2); scale: .3; } 40% { opacity: .9; scale: 1; } to { opacity: 0; scale: 1.05; } }
+
+/* Slide Quest (projector) */
+.sl-wrap { display: grid; grid-template-columns: 1fr 240px; gap: 14px; height: 100%; min-height: 0; }
+.sl-main { position: relative; min-height: 0; display: grid; place-items: center; border: 4px solid var(--ink); box-shadow: 0 0 0 4px var(--frame); background: #000; }
+.sl-frame { width: 100%; height: 100%; border: 0; display: block; }
+.sl-empty { text-align: center; color: #ddd; padding: 20px; }
+.sl-ask { position: absolute; right: 14px; bottom: 14px; z-index: 2; box-shadow: 0 4px 0 #1b1430, 0 0 20px rgba(255, 210, 63, .6); }
+.sl-wrap.asking .sl-main { opacity: .85; }
+.stage-slides { display: flex; flex-direction: column; }
+@media (max-width: 800px) { .sl-wrap { grid-template-columns: 1fr; } .sl-side { display: none; } }

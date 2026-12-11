@@ -271,6 +271,7 @@ const GAME_TEXT = {
   territory: { intro: 'Red vs Blue!', right: 'CORRECT!', wrong: 'Not quite!' },
   ctf: { intro: 'Capture the Flag!', right: 'CORRECT!', wrong: 'Not quite!' },
   garden: { intro: 'Potion Garden!', right: 'CORRECT!', wrong: 'Not quite!' },
+  slides: { intro: 'Slide Quest! Watch the slides…', right: 'CORRECT!', wrong: 'Not quite!' },
 };
 const text = s => GAME_TEXT[s.mode] || GAME_TEXT.raid;
 
