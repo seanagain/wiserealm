@@ -178,7 +178,8 @@ async function connect() {
     const local = new URLSearchParams(location.search).get('local') === '1'; // a try-out test tab
     if (!net) {
       // Only games started by an approved teacher can be joined from a student's device.
-      if (!local && isOnline() && !(await accounts.gameOk(code))) {
+      // If the check itself fails (e.g. the database hasn't been updated yet), let them in.
+      if (!local && isOnline() && (await accounts.gameOk(code).catch(e => { console.warn('game check failed', e); return true; })) === false) {
         $('#joinErr').textContent = `Couldn’t find game ${code}. Check the code on the big screen.`;
         show('s-join');
         return;
