@@ -3,12 +3,15 @@
 // village grows and shrinks as students join or leave. Only the class's members and teacher can
 // open it. Walking happens on this device and uses no live messages, unless the teacher switches
 // on the live village for class time (see "Live village" below).
+import { noTapZoom } from './nozoom.js';
 import { $, esc } from './common.js';
 import { accounts } from './supa.js';
 import { avatarSVG } from './avatar.js';
 import { roomSVG, DEFAULT_HOUSE, HOUSE_BY_ID, normalizeHouse, TILE, ROOM_W, ROOM_H, WALL_ROWS } from './furniture.js';
 import { buildVillage, paintVillage } from './villagemap.js';
 import { openRoom } from './net.js';
+
+noTapZoom(); // no zoom on fast taps on iPads
 
 let classes = [], current = null, data = null, myAvatar = {};
 let v = null;                 // the built village (map, solid areas, doors)

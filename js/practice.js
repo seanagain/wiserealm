@@ -1,4 +1,5 @@
 // Practice hub: assigned sets, mastery, streak, and the four solo study games.
+import { noTapZoom } from './nozoom.js';
 import { $, $$, esc, fmt, shuffle } from './common.js';
 import { accounts } from './supa.js';
 import { questionFor } from './sets.js';
@@ -7,6 +8,8 @@ import training from './solo/training.js';
 import blaster from './solo/blaster.js';
 import match from './solo/match.js';
 import dungeon from './solo/dungeon.js';
+
+noTapZoom(); // no zoom on fast taps on iPads
 
 const GAMES = [training, blaster, match, dungeon];
 const norm = s => String(s ?? '').trim().toLowerCase();

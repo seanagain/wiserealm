@@ -1,11 +1,14 @@
 // My House: decorate your room with furniture you bought or unlocked with learning milestones.
 // The database checks everything again when saving (save_house in supabase/schema.sql).
+import { noTapZoom } from './nozoom.js';
 import { $, $$, esc, fmt } from './common.js';
 import { accounts } from './supa.js';
 import {
   FURNITURE, WALLS, FLOORS, MILESTONES, EXTERIORS, HOUSE_BY_ID, DEFAULT_HOUSE, ROOM_W, ROOM_H, TILE, MAX_ITEMS, MAX_COPIES,
   canUse, clampPos, normalizeHouse, roomSVG, itemSVG, houseSVG, itemRect, drawOrder,
 } from './furniture.js';
+
+noTapZoom(); // no zoom on fast taps on iPads
 
 let prof = null, info = null;  // profile (coins, owned) and my_house() result (progress, unlocked, teacher)
 let draft = null, saved = null; // the house being edited, and the last saved version

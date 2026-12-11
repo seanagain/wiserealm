@@ -8,6 +8,7 @@ import { usableEmotes } from './emotes.js';
 import { createTerPad } from './terpad.js';
 import { gameArt } from './gameart.js';
 import { createKartPad } from './kartpad.js';
+import { noTapZoom } from './nozoom.js';
 import { avatarSVG, normalizeAvatar, restrictAvatar, randomAvatar, SKINS, COLORS, HATS, FACES, CLASSES, STYLES } from './avatar.js';
 
 // One ID per device so a student who reloads keeps their score.
@@ -626,16 +627,8 @@ for (const dpad of document.querySelectorAll('.dpad')) {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => dpad.addEventListener(ev, () => setDir(null)));
   dpad.addEventListener('contextmenu', e => e.preventDefault());
 }
-// iPad Safari zooms in on fast double taps (and pinches) even with the viewport set: stop that
-// while playing. Text boxes still work normally.
-let lastTouch = 0;
-document.addEventListener('touchend', e => {
-  const now = Date.now();
-  // Buttons are protected by CSS (touch-action), so only quick taps on empty areas are stopped here.
-  if (now - lastTouch < 350 && !e.target.closest('button, .choice, [data-d], [data-e], input, textarea, select, a, label')) e.preventDefault();
-  lastTouch = now;
-}, { passive: false });
-for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+// iPad Safari zooms in on fast double taps (and pinches): stop that while playing.
+noTapZoom();
 
 const KEYS = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r', w: 'u', s: 'd', a: 'l', d: 'r' };
 const padActive = () => ($('#s-maze').classList.contains('active') && !$('#dpad').hidden) || ($('#s-wait').classList.contains('active') && !$('#lobbyPad').hidden && $('#bookView').hidden);

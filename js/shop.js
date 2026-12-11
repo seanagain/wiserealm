@@ -1,10 +1,13 @@
 // The shop: students design their hero, try on items, buy with coins, and save.
 // The database checks every purchase and only lets a hero wear items it owns.
+import { noTapZoom } from './nozoom.js';
 import { $, $$, esc, fmt } from './common.js';
 import { accounts } from './supa.js';
 import { ITEMS, ITEM_BY_ID, SLOTS, isFree } from './items.js';
 import { bubbleHTML, playEmote } from './emotes.js';
 import { avatarSVG, normalizeAvatar, restrictAvatar, SKINS, COLORS, HATS, FACES, CLASSES, STYLES } from './avatar.js';
+
+noTapZoom(); // no zoom on fast taps on iPads
 
 let prof = null;      // saved profile from the server
 let draft = null;     // the hero being edited (may include items being tried on)
