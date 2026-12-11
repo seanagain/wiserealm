@@ -4,6 +4,7 @@ import { $, $$, esc, fmt, shuffle } from './common.js';
 import { accounts } from './supa.js';
 import { questionFor } from './sets.js';
 import { avatarSVG, restrictAvatar } from './avatar.js';
+import { challengeCard, animateBars, hpLeft } from './challenge.js';
 import training from './solo/training.js';
 import blaster from './solo/blaster.js';
 import match from './solo/match.js';
@@ -14,7 +15,7 @@ noTapZoom(); // no zoom on fast taps on iPads
 
 const GAMES = [training, blaster, match, dungeon, hopper];
 const norm = s => String(s ?? '').trim().toLowerCase();
-let data = null, prof = null, current = null;
+let data = null, prof = null, current = null, challenges = [];
 
 function view(id) { ['gate', 'hub', 'pick', 'game', 'result'].forEach(v => ($('#' + v).hidden = v !== id)); window.scrollTo(0, 0); }
 
@@ -27,12 +28,18 @@ function renderTop() {
   $('#capText').textContent = data.cap;
 }
 
+// Class Challenges count right answers on their set, or on any set assigned to their class.
+const challengeFor = set => challenges.find(ch => ch.active && (ch.set_ids || []).includes(set.id));
+
 function renderHub() {
   renderTop();
+  $('#chBanner').innerHTML = challenges.map(ch => challengeCard(ch)).join('');
+  animateBars($('#chBanner'));
   $('#sets').innerHTML = data.sets.length ? data.sets.map(s => {
     const pct = s.cards ? Math.round((100 * s.mastered) / s.cards) : 0;
     return `<div class="card set-card"><h3>${esc(s.title)}</h3><div class="muted">${esc(s.class_name)} · ${s.cards} cards</div>
       <div>Mastered <span class="pctbar"><span style="width:${pct}%"></span></span> <b>${s.mastered}/${s.cards}</b></div>
+      ${challengeFor(s) ? '<div class="ch-tag">🏆 Counts for the Class Challenge</div>' : ''}
       <div class="row"><button class="btn primary" data-set="${esc(s.id)}">Practice ▶</button></div></div>`;
   }).join('') : '<div class="card pr-panel">Your teacher hasn’t assigned any sets to your class yet. Make sure you’ve joined your class on <a href="me.html">My profile</a>.</div>';
   view('hub');
@@ -104,10 +111,15 @@ function showResult(game, headline, score, res, n) {
     ${res && res.error ? `<p style="color:var(--bad)">Couldn’t save this game: ${esc(res.error)}</p>` : ''}
     ${res && !res.error && res.today_coins >= res.cap ? '<p class="muted">You’ve hit today’s practice coin limit. Practicing still builds your stars! ⭐</p>' : ''}
     ${!n ? '<p class="muted">No answers this time, so nothing was saved.</p>' : ''}
+    <div id="chResult"></div>
     <div class="flex" style="justify-content:center"><button class="btn primary big" id="again">Play again</button><button class="btn big" id="toSet">Choose another game</button></div>`;
   $('#again').onclick = () => startGame(game.id);
   $('#toSet').onclick = async () => { await reload(); openSet(current.set.id); };
-  reload().then(renderTop).catch(() => {});
+  reload().then(() => {
+    renderTop();
+    const ch = current && challengeFor(current.set);
+    if (ch && right) $('#chResult').innerHTML = `<p class="ch-hit">🏆 Your ${right} right answer${right === 1 ? '' : 's'} hit the boss in <b>${esc(ch.title)}</b>! ${ch.done ? 'The class reached the goal! 🎉' : `${fmt(hpLeft(ch))} to go.`}</p>`;
+  }).catch(() => {});
 }
 
 function startGame(id) {
@@ -117,7 +129,10 @@ function startGame(id) {
   game.run(makeCtx(game));
 }
 
-async function reload() { data = await accounts.myPractice(); return data; }
+async function reload() {
+  const [d, ch] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => [])]);
+  data = d; challenges = ch || []; return data;
+}
 
 $('#sets').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) openSet(b.dataset.set); });
 $('#games').addEventListener('click', e => { const b = e.target.closest('[data-game]'); if (b) startGame(b.dataset.game); });

@@ -3,6 +3,7 @@ import { $, esc, fmt } from './common.js';
 import { accounts } from './supa.js';
 import { avatarSVG, restrictAvatar } from './avatar.js';
 import { barChart, enableTips } from './charts.js';
+import { statusLine } from './challenge.js';
 
 const MODE_NAMES = { raid: 'Boss Raid', corners: 'Four Corners', treasure: 'Treasure Hunt', maze: 'Mr. C’s Maze', territory: 'Territory Battle', kart: 'Quiz Kart Rally', ctf: 'Capture the Flag', garden: 'Potion Garden', slides: 'Slide Quest' };
 const day = d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -31,7 +32,8 @@ function badges(stats, prof) {
 
 async function load() {
   const prof = await accounts.profile();
-  const stats = await accounts.myStats();
+  const [stats, challenges] = await Promise.all([accounts.myStats(), accounts.myChallenges().catch(() => [])]);
+  const chFor = id => (challenges || []).find(ch => ch.class_id === id);
   $('#name').textContent = prof.display_name;
   $('#nameAgain').textContent = prof.display_name;
   $('#realName').textContent = prof.real_name || 'your name from your school account';
@@ -39,7 +41,7 @@ async function load() {
   $('#coins').textContent = `🪙 ${fmt(prof.coins)}`;
 
   $('#classes').innerHTML = stats.classes.length
-    ? stats.classes.map(c => `<div class="class-row"><div class="grow"><b>${esc(c.name)}</b><br><span class="muted">${esc(c.teacher)}</span></div>
+    ? stats.classes.map(c => `<div class="class-row"><div class="grow"><b>${esc(c.name)}</b><br><span class="muted">${esc(c.teacher)}</span>${chFor(c.id) ? `<br><a class="ch-tag" href="practice.html">🏆 ${esc(chFor(c.id).title)}: ${fmt(Math.min(chFor(c.id).total, chFor(c.id).goal))} / ${fmt(chFor(c.id).goal)} · ${esc(statusLine(chFor(c.id)))}</a>` : ''}</div>
         <button class="btn small" data-leave="${esc(c.id)}">Leave</button></div>`).join('')
     : '<p class="muted" style="margin:0">You’re not in a class yet. Ask your teacher for the class code.</p>';
 

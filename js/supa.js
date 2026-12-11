@@ -136,6 +136,14 @@ const online = {
   savePractice(set, game, answers, score, duration) {
     return this.rpc('save_practice', { p_set: set, p_game: game, p_answers: answers, p_score: score, p_duration: duration, p_tz: TZ });
   },
+  // Class Challenge: a shared class goal for Practice at home
+  classChallenge(cls) { return this.rpc('class_challenge', { p_class: cls }); },
+  myChallenges() { return this.rpc('my_challenges'); },
+  startChallenge(cls, set, title, goal, days, boss) {
+    return this.rpc('start_challenge', { p_class: cls, p_set: set || null, p_title: title, p_goal: goal, p_days: days, p_boss: boss });
+  },
+  stopChallenge(id) { return this.rpc('stop_challenge', { p_id: id }); },
+  rewardChallenge(id, coins) { return this.rpc('reward_challenge', { p_id: id, p_coins: coins }); },
 };
 
 // ---------------- Preview (this device only) ----------------
@@ -354,6 +362,68 @@ function demoPractice() {
       put(d);
       if (earn) { const p = demoProfile(); p.coins += earn; save(DEMO_KEY, p); }
       return { correct: right, answered: n, coins: earn, today_coins: today + earn, cap: 50, streak: streak(d) };
+    },
+    ...demoChallenges(db, put, cloudSet),
+  };
+}
+
+// Preview-mode Class Challenge, mirroring class_challenge / start_challenge etc. in supabase/schema.sql.
+function demoChallenges(db, put, cloudSet) {
+  const DAY = 864e5, now = () => Date.now();
+  const list = d => d.challenges || (d.challenges = []);
+  const view = (d, ch, teacher) => {
+    const p = demoProfile(), t0 = Date.parse(ch.starts_at), t1 = Date.parse(ch.ends_at);
+    const sets = ch.set_id ? [ch.set_id] : d.class_sets.filter(x => x.class_id === ch.class_id).map(x => x.set_id);
+    const total = d.psessions.filter(s => sets.includes(s.set_id) && Date.parse(s.played_at) >= t0 && Date.parse(s.played_at) < t1 && s.answered <= s.duration_s * 2)
+      .reduce((a, s) => a + s.correct, 0);
+    const inClass = d.members.some(m => m.class_id === ch.class_id && m.user_id === p.id);
+    const helped = inClass && total > 0;
+    return { id: ch.id, class_id: ch.class_id, class_name: (d.classes.find(c => c.id === ch.class_id) || {}).name, title: ch.title, boss: ch.boss, goal: ch.goal,
+      total: helped ? total : 0, helpers: helped ? 1 : 0, top: helped ? [{ name: teacher ? p.real_name || p.display_name : p.display_name, n: total }] : [], mine: helped ? total : 0,
+      set_id: ch.set_id, set_title: ch.set_id ? (cloudSet(ch.set_id) || {}).title || null : null, set_ids: sets, starts_at: ch.starts_at, ends_at: ch.ends_at,
+      active: t1 > now(), done: helped && total >= ch.goal, reward: ch.reward, rewarded: !!ch.rewarded_at };
+  };
+  const latest = (d, cls) => list(d).filter(c => c.class_id === cls && Date.parse(c.ends_at) > now() - 14 * DAY)
+    .sort((a, b) => (Date.parse(b.ends_at) > now()) - (Date.parse(a.ends_at) > now()) || Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  const own = (d, cls) => { if (!d.classes.some(c => c.id === cls)) throw new Error('Not your class'); };
+  return {
+    async classChallenge(cls) { const d = db(), c = latest(d, cls); return c ? view(d, c, true) : null; },
+    async myChallenges() {
+      const d = db(), out = [];
+      for (const m of d.members.filter(m => m.user_id === 'demo-user')) {
+        const k = d.classes.find(x => x.id === m.class_id); if (!k || k.archived) continue;
+        const c = latest(d, k.id); if (c) out.push(view(d, c, false));
+      }
+      return out;
+    },
+    async startChallenge(cls, set, title, goal, days, boss) {
+      const d = db(); own(d, cls);
+      const assigned = d.class_sets.filter(x => x.class_id === cls);
+      if (set && !assigned.some(x => x.set_id === set)) throw new Error('Assign that set to the class for practice first');
+      if (!set && !assigned.length) throw new Error('Assign at least one set to the class for practice first');
+      const t = String(title || '').trim();
+      if (t.length < 1 || t.length > 60) throw new Error('Give the challenge a name (60 characters at most)');
+      if (!(goal >= 10 && goal <= 100000)) throw new Error('The goal must be between 10 and 100,000 right answers');
+      if (!(days >= 1 && days <= 30)) throw new Error('A challenge can run 1 to 30 days');
+      const iso = new Date().toISOString();
+      for (const c of list(d)) if (c.class_id === cls && Date.parse(c.ends_at) > now()) c.ends_at = iso;
+      const ch = { id: (d.challenge_seq = (d.challenge_seq || 0) + 1), class_id: cls, set_id: set || null, title: t, boss: Math.max(0, Math.min(9, boss | 0)), goal: goal | 0,
+        starts_at: iso, ends_at: new Date(now() + days * DAY).toISOString(), reward: 0, rewarded_at: null, created_at: iso };
+      list(d).push(ch); put(d); return view(d, ch, true);
+    },
+    async stopChallenge(id) {
+      const d = db(), ch = list(d).find(c => c.id === id); if (!ch) throw new Error('Not your class'); own(d, ch.class_id);
+      if (Date.parse(ch.ends_at) > now()) ch.ends_at = new Date().toISOString();
+      put(d); return view(d, ch, true);
+    },
+    async rewardChallenge(id, coins) {
+      const d = db(), ch = list(d).find(c => c.id === id); if (!ch) throw new Error('Not your class'); own(d, ch.class_id);
+      if (ch.rewarded_at) throw new Error('This challenge’s reward was already given');
+      if (!(coins >= 1 && coins <= 100)) throw new Error('Give 1 to 100 coins each');
+      const v = view(d, ch, true); if (v.total < ch.goal) throw new Error('The class hasn’t reached the goal yet');
+      ch.rewarded_at = new Date().toISOString(); ch.reward = coins | 0; put(d);
+      if (v.helpers) { const p = demoProfile(); p.coins += coins | 0; save(DEMO_KEY, p); }
+      return v.helpers;
     },
   };
 }

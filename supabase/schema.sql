@@ -905,6 +905,150 @@ revoke all on function public.assign_set(uuid, text, boolean), public.class_assi
 grant execute on function public.assign_set(uuid, text, boolean), public.class_assigned_sets(uuid), public.class_practice(uuid, text),
   public.my_practice(text), public.my_cards(text), public.save_practice(text, text, jsonb, integer, integer, text) to authenticated;
 
+-- ================= Class Challenge =================
+-- The teacher sets a class goal (a number of right answers) for Practice at home.
+-- Every right answer a class member gets in practice, on the challenge's set (or any set
+-- assigned to the class), while the challenge runs, counts toward it. No live messages.
+create table if not exists public.class_challenges (
+  id bigserial primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  set_id text references public.question_sets (id) on delete set null, -- null: any set assigned to the class
+  title text not null check (length(title) between 1 and 60),
+  boss integer not null default 0 check (boss between 0 and 9),
+  goal integer not null check (goal between 10 and 100000),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  reward integer not null default 0,
+  rewarded_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists class_challenges_class on public.class_challenges (class_id, ends_at);
+alter table public.class_challenges enable row level security;
+
+-- Right answers per student for one challenge (sessions answered impossibly fast don't count).
+create or replace function public.challenge_helpers(p_id bigint)
+returns table (user_id uuid, display_name text, real_name text, answers integer)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.display_name, p.real_name, sum(s.correct)::int
+  from public.class_challenges ch
+  join public.class_members m on m.class_id = ch.class_id
+  join public.profiles p on p.id = m.user_id
+  join public.practice_sessions s on s.user_id = m.user_id
+  where ch.id = p_id and s.played_at >= ch.starts_at and s.played_at < ch.ends_at
+    and s.answered <= s.duration_s * 2 and s.correct > 0
+    and (s.set_id = ch.set_id or (ch.set_id is null and s.set_id in (select cs.set_id from public.class_sets cs where cs.class_id = ch.class_id)))
+  group by p.id, p.display_name, p.real_name;
+$$;
+
+-- One challenge with its progress, as seen by the class's teacher (p_teacher) or a member.
+create or replace function public.challenge_view(p_id bigint, p_teacher boolean) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare ch public.class_challenges; total int; top jsonb; mine int; n int;
+begin
+  select * into ch from public.class_challenges where id = p_id;
+  if not found then return null; end if;
+  select coalesce(sum(h.answers), 0), count(*) into total, n from public.challenge_helpers(p_id) h;
+  select coalesce(jsonb_agg(jsonb_build_object('name', case when p_teacher then coalesce(h.real_name, h.display_name) else h.display_name end, 'n', h.answers)
+    order by h.answers desc, h.display_name), '[]'::jsonb) into top
+    from (select * from public.challenge_helpers(p_id) order by answers desc, display_name limit case when p_teacher then 100 else 5 end) h;
+  select coalesce(h.answers, 0) into mine from public.challenge_helpers(p_id) h where h.user_id = auth.uid();
+  return jsonb_build_object('id', ch.id, 'class_id', ch.class_id, 'class_name', (select name from public.classes where id = ch.class_id),
+    'title', ch.title, 'boss', ch.boss, 'goal', ch.goal, 'total', total, 'helpers', n, 'top', top, 'mine', coalesce(mine, 0),
+    'set_id', ch.set_id, 'set_title', (select q.title from public.question_sets q where q.id = ch.set_id),
+    'set_ids', case when ch.set_id is not null then jsonb_build_array(ch.set_id)
+      else coalesce((select jsonb_agg(cs.set_id) from public.class_sets cs where cs.class_id = ch.class_id), '[]'::jsonb) end,
+    'starts_at', ch.starts_at, 'ends_at', ch.ends_at, 'active', ch.ends_at > now(), 'done', total >= ch.goal,
+    'reward', ch.reward, 'rewarded', ch.rewarded_at is not null);
+end $$;
+
+-- The class's current challenge, or its latest one from the past 2 weeks.
+create or replace function public.class_challenge(p_class uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare cid bigint; teach boolean := public.owns_class(p_class);
+begin
+  if not teach and not exists (select 1 from public.class_members where class_id = p_class and user_id = auth.uid()) then
+    raise exception 'Not your class';
+  end if;
+  select id into cid from public.class_challenges where class_id = p_class and ends_at > now() - interval '14 days'
+    order by (ends_at > now()) desc, created_at desc limit 1;
+  if cid is null then return null; end if;
+  return public.challenge_view(cid, teach);
+end $$;
+
+-- A student's challenges: one per class they're in (current, or ended in the past 2 weeks).
+create or replace function public.my_challenges() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); res jsonb := '[]'::jsonb; r record;
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  for r in select distinct on (ch.class_id) ch.id from public.class_members m
+      join public.classes c on c.id = m.class_id and not c.archived
+      join public.class_challenges ch on ch.class_id = m.class_id and ch.ends_at > now() - interval '14 days'
+      where m.user_id = me order by ch.class_id, (ch.ends_at > now()) desc, ch.created_at desc loop
+    res := res || jsonb_build_array(public.challenge_view(r.id, false));
+  end loop;
+  return res;
+end $$;
+
+-- Teacher: start a challenge (ends any challenge the class has running).
+create or replace function public.start_challenge(p_class uuid, p_set text, p_title text, p_goal integer, p_days integer, p_boss integer) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cid bigint; t text := trim(coalesce(p_title, ''));
+begin
+  if not public.owns_class(p_class) then raise exception 'Not your class'; end if;
+  if p_set is not null and not exists (select 1 from public.class_sets where class_id = p_class and set_id = p_set) then
+    raise exception 'Assign that set to the class for practice first';
+  end if;
+  if p_set is null and not exists (select 1 from public.class_sets where class_id = p_class) then
+    raise exception 'Assign at least one set to the class for practice first';
+  end if;
+  if length(t) < 1 or length(t) > 60 then raise exception 'Give the challenge a name (60 characters at most)'; end if;
+  if coalesce(p_goal, 0) < 10 or p_goal > 100000 then raise exception 'The goal must be between 10 and 100,000 right answers'; end if;
+  if coalesce(p_days, 0) < 1 or p_days > 30 then raise exception 'A challenge can run 1 to 30 days'; end if;
+  update public.class_challenges set ends_at = now() where class_id = p_class and ends_at > now();
+  insert into public.class_challenges (class_id, set_id, title, boss, goal, ends_at)
+    values (p_class, p_set, t, least(9, greatest(0, coalesce(p_boss, 0))), p_goal, now() + make_interval(days => p_days))
+    returning id into cid;
+  return public.challenge_view(cid, true);
+end $$;
+
+-- Teacher: end a challenge early.
+create or replace function public.stop_challenge(p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cls uuid;
+begin
+  select class_id into cls from public.class_challenges where id = p_id;
+  if cls is null or not public.owns_class(cls) then raise exception 'Not your class'; end if;
+  update public.class_challenges set ends_at = least(ends_at, now()) where id = p_id;
+  return public.challenge_view(p_id, true);
+end $$;
+
+-- Teacher: once the goal is reached, give every student who helped some coins (once per challenge).
+create or replace function public.reward_challenge(p_id bigint, p_coins integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare ch public.class_challenges; total int; n int := 0; h record;
+begin
+  select * into ch from public.class_challenges where id = p_id for update;
+  if not found or not public.owns_class(ch.class_id) then raise exception 'Not your class'; end if;
+  if ch.rewarded_at is not null then raise exception 'This challenge''s reward was already given'; end if;
+  if coalesce(p_coins, 0) < 1 or p_coins > 100 then raise exception 'Give 1 to 100 coins each'; end if;
+  select coalesce(sum(answers), 0) into total from public.challenge_helpers(p_id);
+  if total < ch.goal then raise exception 'The class hasn''t reached the goal yet'; end if;
+  for h in select * from public.challenge_helpers(p_id) loop
+    update public.profiles set coins = coins + p_coins where id = h.user_id;
+    insert into public.coin_log (user_id, amount, reason) values (h.user_id, p_coins, 'Class Challenge: ' || ch.title);
+    n := n + 1;
+  end loop;
+  update public.class_challenges set rewarded_at = now(), reward = p_coins where id = p_id;
+  return n;
+end $$;
+
+revoke all on function public.challenge_helpers(bigint), public.challenge_view(bigint, boolean) from public, anon, authenticated;
+revoke all on function public.class_challenge(uuid), public.my_challenges(), public.start_challenge(uuid, text, text, integer, integer, integer),
+  public.stop_challenge(bigint), public.reward_challenge(bigint, integer) from public, anon;
+grant execute on function public.class_challenge(uuid), public.my_challenges(), public.start_challenge(uuid, text, text, integer, integer, integer),
+  public.stop_challenge(bigint), public.reward_challenge(bigint, integer) to authenticated;
+
 -- ================= Display names =================
 -- Students can change their own name; teachers can rename students in their classes.
 create or replace function public.clean_name(p_name text) returns text

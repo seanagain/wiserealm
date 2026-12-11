@@ -965,3 +965,35 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .sl-wrap.asking .sl-main { opacity: .85; }
 .stage-slides { display: flex; flex-direction: column; }
 @media (max-width: 800px) { .sl-wrap { grid-template-columns: 1fr; } .sl-side { display: none; } }
+
+/* ---------- Class Challenge ---------- */
+.ch-card { display: flex; gap: 18px; align-items: center; padding: 16px 18px; margin-bottom: 16px; border-color: var(--gold); }
+.ch-boss { width: 120px; flex: none; image-rendering: pixelated; animation: chBob 2s steps(2) infinite; }
+.ch-boss svg, .ch-big-boss svg { width: 100%; height: auto; display: block; }
+.ch-beaten { filter: grayscale(1) brightness(.7); transform: rotate(-90deg) translateX(-10%); animation: none; }
+.ch-main { flex: 1; min-width: 0; }
+.ch-kicker { font-family: var(--pixel); font-size: .7rem; color: var(--gold); letter-spacing: .04em; }
+.ch-bar { height: 28px; margin: 10px 0 6px; }
+.ch-status { font-weight: 700; margin-bottom: 4px; }
+.ch-done .ch-status { color: var(--gold); }
+.ch-top { margin: 8px 0 0; padding-left: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .9rem; }
+.ch-rank { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; background: var(--panel-2); border: 2px solid var(--ink); font-size: .75rem; }
+.ch-tag { font-size: .85rem; color: var(--gold); }
+.ch-hit { font-size: 1.1rem; color: var(--gold); }
+.ch-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.ch-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+.ch-overlay { background: radial-gradient(circle at 50% 30%, #2d2860, #0b0918 75%); overflow: auto; padding: 24px; }
+.ch-overlay #chBigClose { position: fixed; top: 14px; right: 14px; }
+.ch-big { width: min(1100px, 100%); text-align: center; }
+.ch-big h1 { font-family: var(--pixel); font-size: clamp(1.3rem, 3.4vw, 2.6rem); margin: 8px 0 12px; text-shadow: 4px 4px 0 var(--ink); }
+.ch-big .ch-kicker { font-size: clamp(.8rem, 1.6vw, 1.1rem); }
+.ch-big-boss { width: clamp(180px, 26vw, 320px); margin: 0 auto 14px; image-rendering: pixelated; animation: chBob 2s steps(2) infinite; }
+.ch-big-boss.ch-beaten { animation: none; }
+.ch-big .ch-bar { height: 44px; margin: 0; }
+.ch-big .hp-text { font-size: 1rem; }
+.ch-big .ch-status { font-size: clamp(1.1rem, 2.4vw, 1.7rem); margin: 14px 0; }
+.ch-big h2 { font-family: var(--pixel); font-size: 1.1rem; color: var(--gold); margin: 18px 0 10px; }
+.ch-top-big { justify-content: center; font-size: clamp(1rem, 2vw, 1.4rem); gap: 10px 26px; }
+@keyframes chBob { 50% { transform: translateY(-4px); } }
+@media (max-width: 600px) { .ch-card { flex-direction: column; text-align: center; } .ch-boss { width: 96px; } .ch-top { justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .ch-boss, .ch-big-boss { animation: none; } }
