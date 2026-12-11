@@ -8,10 +8,11 @@ import training from './solo/training.js';
 import blaster from './solo/blaster.js';
 import match from './solo/match.js';
 import dungeon from './solo/dungeon.js';
+import hopper from './solo/hopper.js';
 
 noTapZoom(); // no zoom on fast taps on iPads
 
-const GAMES = [training, blaster, match, dungeon];
+const GAMES = [training, blaster, match, dungeon, hopper];
 const norm = s => String(s ?? '').trim().toLowerCase();
 let data = null, prof = null, current = null;
 

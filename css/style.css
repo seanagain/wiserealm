@@ -517,6 +517,12 @@ dialog { background: var(--panel); color: var(--text); border: 4px solid var(--f
   background: radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 60%, #fff, transparent), radial-gradient(1px 1px at 40% 80%, #fff, transparent), #0b0820;
   background-size: 120px 120px, 160px 160px, 90px 90px, auto; touch-action: manipulation; }
 .blaster.shake { animation: sad .4s steps(4); }
+/* Sky Hopper (practice game) */
+.hopper { position: relative; width: 100%; aspect-ratio: 640 / 300; max-height: 56vh; border: 4px solid var(--ink); box-shadow: 0 0 0 4px var(--frame); background: #6ec3ff; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.hopper canvas { width: 100%; height: 100%; display: block; }
+.hop-btn { position: absolute; right: 12px; bottom: 12px; width: clamp(70px, 14vw, 120px); height: clamp(56px, 10vw, 90px); font-family: var(--pixel); font-size: clamp(.7rem, 2vw, 1rem); background: rgba(59, 53, 117, .82); color: #fff; border: 4px solid var(--ink); box-shadow: var(--bevel); touch-action: none; }
+.hop-panel { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.hop-panel.waiting .sg-q { font-size: 1rem; font-weight: 500; opacity: .75; }
 .rock { position: absolute; top: -12%; transform: translateX(-50%); min-height: 64px; padding: 10px 8px; background: #6b4a2b; color: #fff; border: 4px solid #2a1a0e;
   box-shadow: inset -6px -6px 0 rgba(0,0,0,.3), inset 6px 6px 0 rgba(255,255,255,.15); font-weight: 700; font-size: clamp(.8rem, 1.8vw, 1.05rem); line-height: 1.2; border-radius: 0; text-shadow: 2px 2px 0 #000; }
 .rock.boom { background: var(--good); border-color: #0b5a3a; animation: pop .35s steps(3) reverse; }
