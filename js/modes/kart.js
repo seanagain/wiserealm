@@ -165,12 +165,18 @@ export default {
 
   settings(ctx, el, persist) {
     const { S } = ctx;
-    S.kartLaps = S.kartLaps || 3; S.kartMins = S.kartMins || 6;
+    S.kartLaps = S.kartLaps || 3; S.kartMins = S.kartMins || 6; S.kartDrive = S.kartDrive || 'pedals'; S.kartOff = S.kartOff || 'spin';
     el.innerHTML = `<label>Laps <select id="kLaps">${[2, 3, 4, 5].map(n => `<option value="${n}">${n} laps</option>`).join('')}</select></label>
       <label>Time limit <select id="kMins">${[4, 6, 8, 10].map(n => `<option value="${n}">${n} min</option>`).join('')}</select></label>
+      <label>Driving <select id="kDrive"><option value="pedals">Gas ▲ and reverse ▼ buttons</option><option value="auto">Auto-drive (easier)</option></select></label>
+      <label>Leaving the road <select id="kOff"><option value="spin">Spin out after a moment on the grass</option><option value="slow">Only slows you down</option></select></label>
       <p class="muted" style="margin:-6px 0 0;font-size:.82rem">One question per lap, plus one for each banana peel hit. Each iPad shows a 3D road view.</p>`;
     const l = el.querySelector('#kLaps'), m = el.querySelector('#kMins');
     l.value = S.kartLaps; m.value = S.kartMins;
+    const dr = el.querySelector('#kDrive'), of = el.querySelector('#kOff');
+    dr.value = S.kartDrive; of.value = S.kartOff;
+    dr.onchange = () => { S.kartDrive = dr.value; persist(); };
+    of.onchange = () => { S.kartOff = of.value; persist(); };
     l.onchange = () => { S.kartLaps = +l.value; persist(); };
     m.onchange = () => { S.kartMins = +m.value; persist(); };
   },
@@ -189,7 +195,7 @@ export default {
   async start(ctx) {
     sendRoster(ctx); ctx.broadcast();
     ctx.sfx('warning');
-    await ctx.intro(`<span style="color:var(--gold)">🏎 QUIZ KART RALLY</span><br>${ctx.S.kartLaps || 3} laps · quiz gate every lap<br><span style="font-size:.5em" class="muted">Steer with ◀ ▶ on your iPad. Grab ? boxes for turbos and banana peels!</span>`, 3000);
+    await ctx.intro(`<span style="color:var(--gold)">🏎 QUIZ KART RALLY</span><br>${ctx.S.kartLaps || 3} laps · quiz gate every lap<br><span style="font-size:.5em" class="muted">${(ctx.S.kartDrive || 'pedals') === 'auto' ? 'Steer with ◀ ▶ on your iPad (▼ to back up).' : 'Hold ▲ to drive, ▼ to brake and back up, ◀ ▶ to steer.'} Stay on the road! Grab ? boxes for turbos and banana peels!</span>`, 3000);
     for (const n of ['3', '2', '1']) { await ctx.intro(`<span style="font-size:2.4em">${n}</span>`, 700); }
   },
 
@@ -265,7 +271,7 @@ export default {
   addPlayer(ctx, p) { p.m = {}; p.asked = 0; ensure(ctx, p); drawKarts(ctx); renderSide(ctx); },
   rejoin(ctx, p) { ctx.G.extra.rosterAt = 0; sendRoster(ctx); if (p.m && p.m.busy) resend(ctx, p); },
 
-  publicState(ctx) { const T = ctx.G.extra; return { laps: ctx.S.kartLaps || 3, ...(T && T.endAt ? { left: Math.max(0, T.endAt - performance.now()) } : {}) }; },
+  publicState(ctx) { const T = ctx.G.extra; return { laps: ctx.S.kartLaps || 3, drive: ctx.S.kartDrive || 'pedals', off: ctx.S.kartOff || 'spin', ...(T && T.endAt ? { left: Math.max(0, T.endAt - performance.now()) } : {}) }; },
   tag(ctx, p) { return p.m && p.m.slot !== undefined ? tagOf(ctx, p) : ''; },
   hud(ctx) { const T = ctx.G.extra; return T && T.finished !== undefined ? `${T.finished} finished` : ''; },
 

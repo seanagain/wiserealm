@@ -9,6 +9,8 @@ import { heroTag } from './terview.js';
 
 const VW = 320, VH = 200, HORIZON = 78, CAM_H = 22, FOCAL = 160, CAM_BACK = 30;
 const MAX_ROAD = 122, MAX_CURB = 100, MAX_GRASS = 58, ACCEL = 95, TURN = 2.5, BOOST_SPEED = 200, BOOST_MS = 1500;
+// Gas and reverse (the teacher picks "pedals" or "auto-drive" in the lobby) and leaving the track.
+const MAX_REVERSE = 42, BRAKE = 230, COAST = 70, OFF_SPIN_AFTER = 1.3, OFF_SPIN_MS = 1100, WRONG_WAY_AFTER = 1.5;
 const SEND_MS = 900;
 
 export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceStyle, esc }) {
@@ -22,7 +24,10 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
       <div class="kp-q" hidden><div class="kp-kind"></div><div class="kp-prompt"></div><div class="kp-choices p-choices"></div></div>
       <button class="kp-btn kp-left" aria-label="Steer left">◀</button>
       <button class="kp-btn kp-right" aria-label="Steer right">▶</button>
+      <button class="kp-btn kp-gas" aria-label="Gas">▲</button>
+      <button class="kp-btn kp-brake" aria-label="Brake and reverse">▼</button>
       <button class="kp-btn kp-use" aria-label="Use item">ITEM</button>
+      <div class="kp-hint" hidden></div>
     </div>`;
   const cv = root.querySelector('canvas'), ctx = cv.getContext('2d');
   const img = ctx.createImageData(VW, VH), buf = new Uint32Array(img.data.buffer);
@@ -32,8 +37,9 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
   const me = { x: 0, y: 0, a: T.startAngle, s: 0, lap: 1, idx: 0, half: false, item: null, boostUntil: 0, spinUntil: 0, state: 'grid', waitUntil: 0, steer: 0, fin: false };
   let laps = 3, roster = [], ver = null, mySlot = -1, rivals = new Map(), bananas = [], qToken = null, lastSend = 0, sentLap = 0, askedAt = 0;
   let racing = false, endAt = 0, myRank = 0, running = false, raf = 0, last = 0;
+  let drive = 'pedals', offRule = 'spin', offTime = 0, wrongTime = 0, wrongWarnAt = 0;
   const boxCooldown = new Map(); // item boxes are picked up on this iPad only
-  const keys = { l: false, r: false };
+  const keys = { l: false, r: false, g: false, b: false };
   const sprites = new Map(); // slot → kart sprite canvas
 
   // ---------------- sky + far hills (drawn into the buffer) ----------------
@@ -148,24 +154,32 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
 
   // ---------------- driving ----------------
   function step(dt, now) {
-    if (!racing || me.fin) { me.s = Math.max(0, me.s - ACCEL * 2 * dt); return; }
+    if (!racing || me.fin) { me.s = me.s > 0 ? Math.max(0, me.s - ACCEL * 2 * dt) : Math.min(0, me.s + ACCEL * 2 * dt); hint(''); return; }
     const stopped = me.state === 'gate' || me.state === 'hit' || now < me.waitUntil;
     const surf = T.surface(me.x, me.y);
     let max = surf === 1 ? MAX_ROAD : surf === 2 ? MAX_CURB : MAX_GRASS;
     if (now < me.boostUntil) max = BOOST_SPEED;
-    if (stopped || now < me.spinUntil) me.s = Math.max(0, me.s - 260 * dt);
-    else if (me.s < max) me.s = Math.min(max, me.s + (now < me.boostUntil ? 400 : ACCEL) * dt);
-    else me.s = Math.max(max, me.s - 120 * dt);
+    const gas = drive === 'auto' || keys.g;
+    if (stopped || now < me.spinUntil) me.s = me.s > 0 ? Math.max(0, me.s - 260 * dt) : Math.min(0, me.s + 260 * dt);
+    else if (keys.b) me.s = Math.max(-MAX_REVERSE, me.s - (me.s > 0 ? BRAKE : 60) * dt); // brake, then back up slowly
+    else if (gas && me.s < 0) me.s = Math.min(0, me.s + BRAKE * dt);
+    else if (gas && me.s < max) me.s = Math.min(max, me.s + (now < me.boostUntil ? 400 : ACCEL) * dt);
+    else if (gas) me.s = Math.max(max, me.s - 120 * dt);
+    else me.s = me.s > 0 ? Math.max(0, me.s - COAST * dt) : Math.min(0, me.s + COAST * dt); // no pedal: roll to a stop
+    if (me.s > max) me.s = Math.max(max, me.s - 120 * dt);
     const steer = (keys.l ? -1 : 0) + (keys.r ? 1 : 0);
     me.steer += (steer - me.steer) * Math.min(1, dt * 10);
-    if (!stopped && now >= me.spinUntil) me.a += steer * TURN * dt * Math.min(1, me.s / 50 + 0.2);
+    // Backing up turns the other way, like a real car.
+    if (!stopped && now >= me.spinUntil) me.a += steer * TURN * dt * Math.min(1, Math.abs(me.s) / 50 + 0.2) * (me.s < -1 ? -1 : 1);
     if (now < me.spinUntil) me.a += dt * 7;
     me.x = Math.max(8, Math.min(WORLD - 8, me.x + Math.cos(me.a) * me.s * dt));
     me.y = Math.max(8, Math.min(WORLD - 8, me.y + Math.sin(me.a) * me.s * dt));
+    offTrack(dt, now, surf, stopped);
     // where am I on the track? (laps)
     const idx = T.nearest(me.x, me.y, me.idx);
     if (idx > T.N * 0.4 && idx < T.N * 0.6) me.half = true;
     if (me.half && me.idx > T.N * 0.85 && idx < T.N * 0.15) crossLine(now);
+    else if (me.idx < T.N * 0.15 && idx > T.N * 0.85) me.half = false; // backed over the line: no free lap
     me.idx = idx;
     // boost pads
     for (const p of T.pads) if ((p.x - me.x) ** 2 + (p.y - me.y) ** 2 < 13 * 13) me.boostUntil = Math.max(me.boostUntil, now + 900);
@@ -187,6 +201,28 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     if (me.state === 'hit' && !qToken && now - askedAt > 5000) { askedAt = now; toHost({ t: 'khit', id: pid, b: -1 }); }
     if (me.state === 'gate' && !qToken && now - askedAt > 5000) { askedAt = now; sendLap(); }
   }
+  // Off the road: a few seconds on the grass spins you out (lobby setting), and a hint points back
+  // to the road. Driving the wrong way round shows a warning.
+  function offTrack(dt, now, surf, stopped) {
+    if (stopped || me.state !== 'race' || now < me.spinUntil) { offTime = Math.min(offTime, 0); hint(''); return; }
+    if (surf === 0 && Math.abs(me.s) > 8) offTime += dt; else if (surf !== 0) offTime = Math.min(0, offTime + dt);
+    if (surf === 0 && offTime > 0.35) {
+      const [cx, cy] = T.pts[T.nearest(me.x, me.y, me.idx)];
+      let rel = Math.atan2(cy - me.y, cx - me.x) - me.a;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      hint(Math.abs(rel) < 0.5 ? '⬆ Road ahead' : Math.abs(rel) > 2.6 ? '⬇ Road behind you' : rel < 0 ? '⬅ Road this way' : 'Road this way ➡');
+    } else hint('');
+    if (offRule === 'spin' && offTime > OFF_SPIN_AFTER) {
+      me.spinUntil = now + OFF_SPIN_MS; me.s = 0; offTime = -1.5; // a moment to get back on before the next spin
+      flash('💫 Spun out on the grass! Stay on the road.');
+    }
+    const [dx, dy] = T.dirs[me.idx] || [1, 0];
+    if (me.s > 20 && Math.cos(me.a) * dx + Math.sin(me.a) * dy < -0.4) wrongTime += dt; else wrongTime = 0;
+    if (wrongTime > WRONG_WAY_AFTER && now - wrongWarnAt > 4000) { wrongWarnAt = now; flash('↩ Wrong way! Turn around.'); }
+  }
+  let hintShown = '';
+  function hint(text) { if (text === hintShown) return; hintShown = text; const h = $r('.kp-hint'); h.textContent = text; h.hidden = !text; }
+
   function crossLine(now) {
     me.half = false;
     if (me.lap >= laps) { me.fin = true; me.state = 'done'; sentLap = me.lap; toHost({ t: 'klap', id: pid, lap: me.lap }); flash('🏁 FINISH!'); return; }
@@ -237,16 +273,21 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { keys[key] = false; b.classList.remove('held'); }));
     b.addEventListener('contextmenu', e => e.preventDefault());
   };
-  hold('.kp-left', 'l'); hold('.kp-right', 'r');
+  hold('.kp-left', 'l'); hold('.kp-right', 'r'); hold('.kp-gas', 'g'); hold('.kp-brake', 'b');
   $r('.kp-use').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); });
   $r('.kp-item').addEventListener('pointerdown', e => { e.preventDefault(); useItem(); });
   addEventListener('keydown', e => {
     if (!running || e.target.matches('input, textarea')) return;
     if (e.key === 'ArrowLeft' || e.key === 'a') { keys.l = true; e.preventDefault(); }
     else if (e.key === 'ArrowRight' || e.key === 'd') { keys.r = true; e.preventDefault(); }
-    else if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); useItem(); }
+    else if (e.key === 'ArrowUp' || e.key === 'w') { keys.g = true; e.preventDefault(); }
+    else if (e.key === 'ArrowDown' || e.key === 's') { keys.b = true; e.preventDefault(); }
+    else if (e.key === ' ' || e.key === 'e') { e.preventDefault(); useItem(); }
   });
-  addEventListener('keyup', e => { if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = false; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = false; });
+  addEventListener('keyup', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = false; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = false;
+    if (e.key === 'ArrowUp' || e.key === 'w') keys.g = false; if (e.key === 'ArrowDown' || e.key === 's') keys.b = false;
+  });
   $r('.kp-choices').addEventListener('click', e => {
     const b = e.target.closest('.choice'); if (!b || !qToken) return;
     toHost({ t: 'mans', id: pid, k: qToken, c: +b.dataset.c });
@@ -257,13 +298,17 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     if (mySlot < 0) return;
     const g = T.gridSpot(mySlot);
     Object.assign(me, { x: g.x, y: g.y, a: g.a, s: 0, lap: 1, idx: T.nearest(g.x, g.y), half: false, fin: false, state: 'grid', item: null, boostUntil: 0, spinUntil: 0, waitUntil: 0 });
-    showItem();
+    showItem(); offTime = 0; wrongTime = 0; hint('');
   }
+  function setDrive(d) { drive = d === 'auto' ? 'auto' : 'pedals'; root.querySelector('.kp-view').classList.toggle('auto', drive === 'auto'); }
+  setDrive(drive);
 
   return {
     // state from the projector (phase intro/play)
     state(s) {
       laps = s.laps || laps;
+      if (s.drive) setDrive(s.drive);
+      if (s.off) offRule = s.off === 'slow' ? 'slow' : 'spin';
       if (s.left !== undefined) endAt = performance.now() + s.left;
       if (s.phase === 'play' && !racing) { racing = true; if (me.state === 'grid') me.state = 'race'; flash('GO! 🏁'); }
       if (s.phase === 'intro') { racing = false; }
@@ -309,6 +354,6 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     },
     reset() { racing = false; rivals.clear(); bananas = []; qToken = null; me.fin = false; myRank = 0; place(); $r('.kp-q').hidden = true; },
     stop() { running = false; racing = false; },
-    debug: { me, T, get bananas() { return bananas; } }, // for automated tests (?debug)
+    debug: { me, T, keys, step, get bananas() { return bananas; } }, // for automated tests (?debug)
   };
 }

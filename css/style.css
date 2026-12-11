@@ -892,7 +892,12 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .kp-btn { position: absolute; bottom: 12px; width: clamp(70px, 16vw, 130px); height: clamp(70px, 16vw, 130px); font-size: clamp(1.6rem, 5vw, 3rem); background: rgba(59, 53, 117, .78); color: #fff; border: 4px solid var(--ink); box-shadow: var(--bevel); touch-action: none; }
 .kp-btn.held { background: var(--gold); color: var(--ink); }
 .kp-left { left: 12px; } .kp-right { left: calc(24px + clamp(70px, 16vw, 130px)); }
-.kp-use { right: 12px; font-family: var(--pixel); font-size: clamp(.7rem, 2vw, 1.1rem); opacity: .55; }
+.kp-gas { right: 12px; } .kp-brake { right: calc(24px + clamp(70px, 16vw, 130px)); }
+.kp-view.auto .kp-gas { display: none; } .kp-view.auto .kp-brake { right: 12px; }
+.kp-use { right: 12px; bottom: calc(24px + clamp(70px, 16vw, 130px)); font-family: var(--pixel); font-size: clamp(.7rem, 2vw, 1.1rem); opacity: .55; }
+.kp-view.auto .kp-use { right: calc(24px + clamp(70px, 16vw, 130px)); bottom: 12px; }
+.kp-hint { position: absolute; left: 50%; bottom: 34%; transform: translateX(-50%); background: #ffd23f; color: #1b1430; padding: 6px 12px; border: 3px solid #1b1430; font-family: var(--pixel); font-size: clamp(.7rem, 2.2vw, 1.1rem); pointer-events: none; animation: walkbob .5s steps(2) infinite; }
+.kp-hint[hidden] { display: none; }
 .kp-use.ready { opacity: 1; background: #c0283f; animation: walkbob .5s steps(2) infinite; }
 .kp-q { position: absolute; inset: 6% 4%; background: rgba(27, 20, 48, .94); border: 4px solid var(--gold); padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; z-index: 5; }
 .kp-q[hidden] { display: none; }
