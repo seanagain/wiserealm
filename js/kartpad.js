@@ -193,12 +193,12 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     if (now >= me.spinUntil && me.state === 'race') for (const b of bananas) {
       if ((b[1] - me.x) ** 2 + (b[2] - me.y) ** 2 > 7 * 7 || (b[3] === mySlot && now - (b[4] || 0) < 1500)) continue;
       bananas = bananas.filter(x => x !== b);
-      me.spinUntil = now + 1000; me.state = 'hit'; askedAt = now;
+      me.spinUntil = now + 1000; me.state = 'hit'; me.hitKind = 'banana'; askedAt = now;
       toHost({ t: 'khit', id: pid, b: b[0] });
       flash('🍌 You slipped on a banana peel! Answer to get going…');
       break;
     }
-    if (me.state === 'hit' && !qToken && now - askedAt > 5000) { askedAt = now; toHost({ t: 'khit', id: pid, b: -1 }); }
+    if (me.state === 'hit' && !qToken && now - askedAt > 5000) { askedAt = now; toHost({ t: 'khit', id: pid, b: -1, kind: me.hitKind }); }
     if (me.state === 'gate' && !qToken && now - askedAt > 5000) { askedAt = now; sendLap(); }
   }
   // Off the road: a few seconds on the grass spins you out (lobby setting), and a hint points back
@@ -213,8 +213,11 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
       hint(Math.abs(rel) < 0.5 ? '⬆ Road ahead' : Math.abs(rel) > 2.6 ? '⬇ Road behind you' : rel < 0 ? '⬅ Road this way' : 'Road this way ➡');
     } else hint('');
     if (offRule === 'spin' && offTime > OFF_SPIN_AFTER) {
-      me.spinUntil = now + OFF_SPIN_MS; me.s = 0; offTime = -1.5; // a moment to get back on before the next spin
-      flash('💫 Spun out on the grass! Stay on the road.');
+      // Spun out: stop and answer a question to drive on (then you're put back on the road).
+      me.spinUntil = now + OFF_SPIN_MS; me.s = 0; offTime = -1.5;
+      me.state = 'hit'; me.hitKind = 'spin'; askedAt = now;
+      toHost({ t: 'khit', id: pid, b: -1, kind: 'spin' });
+      flash('💫 Spun out on the grass! Answer a question to get back on the road.');
     }
     const [dx, dy] = T.dirs[me.idx] || [1, 0];
     if (me.s > 20 && Math.cos(me.a) * dx + Math.sin(me.a) * dy < -0.4) wrongTime += dt; else wrongTime = 0;
@@ -339,13 +342,17 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
       } else if (m.t === 'mq') {
         qToken = m.k;
         const q = $r('.kp-q'); q.hidden = false;
-        $r('.kp-kind').textContent = m.kind === 'banana' ? '🍌 Banana slip! Answer to drive on' : `🚦 Quiz gate: lap ${Math.min(sentLap + 1, laps)} of ${laps}`;
+        $r('.kp-kind').textContent = m.kind === 'banana' ? '🍌 Banana slip! Answer to drive on' : m.kind === 'spin' ? '💫 Spun out! Answer to get back on the road' : `🚦 Quiz gate: lap ${Math.min(sentLap + 1, laps)} of ${laps}`;
         $r('.kp-prompt').textContent = m.q.prompt;
         $r('.kp-choices').innerHTML = m.q.choices.map((c, i) => `<button class="choice ${choiceStyle[i].cls}" data-c="${i}"><span class="ico">${choiceStyle[i].icon}</span><span>${esc(c)}</span></button>`).join('');
       } else if (m.t === 'mres') {
         qToken = null; $r('.kp-q').hidden = true;
         const now = performance.now();
         if (m.lap) me.lap = m.lap;
+        if (me.state === 'hit' && me.hitKind === 'spin') { // back onto the road, facing the right way
+          const i = T.nearest(me.x, me.y, me.idx), [px, py] = T.pts[i], [dx, dy] = T.dirs[i];
+          Object.assign(me, { x: px, y: py, a: Math.atan2(dy, dx), s: 0, idx: i });
+        }
         me.state = me.fin ? 'done' : 'race';
         if (m.ok) { if (m.boost) me.boostUntil = now + BOOST_MS; }
         else me.waitUntil = now + (m.wait || 3000);

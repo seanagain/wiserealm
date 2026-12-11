@@ -263,7 +263,7 @@ export default {
       if (p.m.busy) return resend(ctx, p);
       T.bananas = T.bananas.filter(b => b.id !== m.b);
       T.snapSig = '';
-      ask(ctx, p, 'banana');
+      ask(ctx, p, m.kind === 'spin' ? 'spin' : 'banana');
     } else if (m.t === 'mans') answer(ctx, p, m.k, m.c);
   },
 
