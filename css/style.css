@@ -896,7 +896,7 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 @media (max-width: 1000px) { .kr-wrap { grid-template-columns: 1fr; } }
 /* Quiz Kart Rally: iPad */
 .kart-screen { padding: 0; justify-content: flex-start; }
-.kart-screen #kartRoot { width: 100%; max-width: 1100px; }
+.kart-screen #kartRoot, .kart-screen #runnerRoot { width: 100%; max-width: 1100px; }
 .kp-view { position: relative; width: 100%; aspect-ratio: 320 / 200; max-height: 100dvh; margin: 0 auto; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
 .kp-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
 .kp-hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; padding: 8px 12px; font-family: var(--pixel); font-size: clamp(.7rem, 2.4vw, 1.2rem); color: #fff; text-shadow: 2px 2px 0 #1b1430; pointer-events: none; }
@@ -997,3 +997,27 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 @keyframes chBob { 50% { transform: translateY(-4px); } }
 @media (max-width: 600px) { .ch-card { flex-direction: column; text-align: center; } .ch-boss { width: 96px; } .ch-top { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .ch-boss, .ch-big-boss { animation: none; } }
+
+/* Quiz Runner: projector race strip */
+.rn-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; height: 100%; min-height: 0; }
+.rn-track { position: relative; min-height: 360px; overflow: hidden; background: repeating-linear-gradient(90deg, #4f8f3f 0 60px, #57983f 60px 120px); border: 4px solid var(--ink); }
+.rn-track::before { content: ''; position: absolute; inset: 8% 0 8% 0; background: repeating-linear-gradient(180deg, #5d5a66 0, #5d5a66 calc(100% / 6 - 3px), #e9e4c9 calc(100% / 6 - 3px), #e9e4c9 calc(100% / 6)); opacity: .9; }
+.rn-lead-flag { position: absolute; right: 10px; top: 6px; z-index: 3; font-family: var(--pixel); font-size: .75rem; background: var(--ink); padding: 4px 8px; }
+.rn-runner { position: absolute; width: 52px; transform: translate(-50%, -75%); transition: left 1s linear; z-index: 2; text-align: center; }
+.rn-runner .av-wrap { width: 100%; aspect-ratio: 26 / 24; filter: drop-shadow(1px 2px 0 rgba(0,0,0,.5)); }
+.rn-runner .nm { font-size: 9px; background: var(--ink); padding: 0 3px; white-space: nowrap; margin: 0 -60%; }
+.rn-runner.lead::before { content: '👑'; position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 16px; }
+@media (max-width: 1000px) { .rn-wrap { grid-template-columns: 1fr; } }
+/* Quiz Runner: iPad */
+.rn-view { position: relative; width: 100%; aspect-ratio: 320 / 200; max-height: 100dvh; margin: 0 auto; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+.rn-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.rn-q { position: absolute; left: 0; right: 0; top: 0; padding: 8px 10px; background: rgba(27, 20, 48, .82); display: flex; flex-direction: column; gap: 6px; }
+.rn-prompt { color: #fff; font-weight: 700; font-size: clamp(1rem, 2.6vw, 1.5rem); text-align: center; }
+.rn-choices { display: flex; gap: 6px; }
+.rn-ch { flex: 1; min-width: 0; color: #fff; background: var(--c); border: 3px solid var(--ink); padding: 4px 6px; font-weight: 700; font-size: clamp(.75rem, 2vw, 1.1rem); display: flex; gap: 6px; align-items: center; overflow: hidden; cursor: pointer; }
+.rn-ch.c0 { --c: var(--c0); } .rn-ch.c1 { --c: var(--c1); } .rn-ch.c2 { --c: var(--c2); } .rn-ch.c3 { --c: var(--c3); }
+.rn-hud { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 18px; font-family: var(--pixel); font-size: clamp(.6rem, 2vw, 1rem); color: #fff; text-shadow: 2px 2px 0 #1b1430; pointer-events: none; }
+.rn-rank { color: var(--gold); }
+.rn-msg { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); padding: 8px 14px; border: 3px solid var(--ink); font-weight: 700; font-size: clamp(.9rem, 2.6vw, 1.4rem); color: #fff; pointer-events: none; white-space: nowrap; }
+.rn-msg.good { background: #2a9d5c; } .rn-msg.bad { background: #c0283f; }
+.rn-left { left: 12px; } .rn-right { right: 12px; }

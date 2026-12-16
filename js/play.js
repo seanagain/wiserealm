@@ -8,6 +8,7 @@ import { usableEmotes } from './emotes.js';
 import { createTerPad } from './terpad.js';
 import { gameArt } from './gameart.js';
 import { createKartPad } from './kartpad.js';
+import { createRunnerPad } from './runnerpad.js';
 import { noTapZoom } from './nozoom.js';
 import { avatarSVG, normalizeAvatar, restrictAvatar, randomAvatar, SKINS, COLORS, HATS, FACES, CLASSES, STYLES } from './avatar.js';
 
@@ -239,6 +240,8 @@ function onMsg(m) {
     } else {
       joined = false; $('#joinErr').textContent = m.reason || 'Could not join.'; show('s-join');
     }
+  } else if (m.t === 'rq' || m.t === 'rs') {
+    if (joined) runnerPad().onMsg(m);
   } else if (m.t === 'kr' || m.t === 'ks' || m.t === 'kmsg') {
     if (joined) kartPad().onMsg(m);
   } else if (m.t === 'mq' || m.t === 'mres') {
@@ -321,7 +324,9 @@ function render(s) {
   if (s.phase !== 'lobby') $('#bookView').hidden = true;
   $('#waitBook').hidden = !(s.phase === 'lobby' && s.book);
   if (s.phase !== 'play' && kart && s.phase !== 'intro') kart.stop();
+  if (s.phase !== 'play' && runnerP && s.phase !== 'intro') runnerP.stop();
   if (s.phase === 'intro' && s.mode === 'kart') { renderKart(s); return; }
+  if (s.phase === 'intro' && s.mode === 'runner') { renderRunner(s); return; }
   if (s.phase === 'lobby' || s.phase === 'intro') {
     myAns = -1; myPick = -1;
     renderTeamPick(s);
@@ -348,6 +353,8 @@ function render(s) {
     }
   } else if (s.phase === 'play' && s.mode === 'kart') {
     renderKart(s);
+  } else if (s.phase === 'play' && s.mode === 'runner') {
+    renderRunner(s);
   } else if (s.phase === 'play') {
     renderMaze(s);
   } else if (s.phase === 'reveal') {
@@ -387,6 +394,20 @@ function kartPad() {
 function renderKart(s) {
   if (shownKey !== 'kart') { shownKey = 'kart'; kartPad().reset(); show('s-kart'); }
   kartPad().state(s);
+}
+
+// Quiz Runner: its own screen with the 3D lane road (js/runnerpad.js).
+let runnerP = null;
+function runnerPad() {
+  if (!runnerP) {
+    runnerP = createRunnerPad({ root: $('#runnerRoot'), getCode: () => code, pid, avatarSVG, toHost, choiceStyle: CHOICE_STYLE, esc });
+    if (new URLSearchParams(location.search).has('debug')) window.__runner = runnerP.debug;
+  }
+  return runnerP;
+}
+function renderRunner(s) {
+  if (shownKey !== 'runner') { shownKey = 'runner'; runnerPad().reset(); show('s-runner'); }
+  runnerPad().state(s, profile.av);
 }
 
 // Voting for the next game (the teacher starts a vote in the lobby).
