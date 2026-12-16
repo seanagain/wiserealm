@@ -10,6 +10,7 @@ import { gameArt } from './gameart.js';
 import { createKartPad } from './kartpad.js';
 import { createRunnerPad } from './runnerpad.js';
 import { createGliderPad } from './gliderpad.js';
+import { createSailPad } from './sailpad.js';
 import { createMazePad } from './mazepad.js';
 import { BOSSES, bossSVG } from './boss.js';
 import { noTapZoom } from './nozoom.js';
@@ -245,6 +246,8 @@ function onMsg(m) {
     }
   } else if (m.t === 'mzmap' || m.t === 'mzs' || m.t === 'mzfix') {
     if (joined) mazePad().onMsg(m);
+  } else if (m.t === 'sq' || m.t === 'ss') {
+    if (joined) sailPad().onMsg(m);
   } else if (m.t === 'gq' || m.t === 'gs') {
     if (joined) gliderPad().onMsg(m);
   } else if (m.t === 'rq' || m.t === 'rs') {
@@ -333,10 +336,12 @@ function render(s) {
   if (s.phase !== 'play' && kart && s.phase !== 'intro') kart.stop();
   if (s.phase !== 'play' && runnerP && s.phase !== 'intro') runnerP.stop();
   if (s.phase !== 'play' && gliderP && s.phase !== 'intro') gliderP.stop();
+  if (s.phase !== 'play' && sailP && s.phase !== 'intro') sailP.stop();
   if (s.phase !== 'play' && mazeP) mazeP.stop();
   if (s.phase === 'intro' && s.mode === 'kart') { renderKart(s); return; }
   if (s.phase === 'intro' && s.mode === 'runner') { renderRunner(s); return; }
   if (s.phase === 'intro' && s.mode === 'glider') { renderGlider(s); return; }
+  if (s.phase === 'intro' && s.mode === 'sail') { renderSail(s); return; }
   if (s.phase === 'lobby' || s.phase === 'intro') {
     myAns = -1; myPick = -1;
     renderTeamPick(s);
@@ -367,6 +372,8 @@ function render(s) {
     renderRunner(s);
   } else if (s.phase === 'play' && s.mode === 'glider') {
     renderGlider(s);
+  } else if (s.phase === 'play' && s.mode === 'sail') {
+    renderSail(s);
   } else if (s.phase === 'play') {
     renderMaze(s);
   } else if (s.phase === 'reveal') {
@@ -434,6 +441,20 @@ function gliderPad() {
 function renderGlider(s) {
   if (shownKey !== 'glider') { shownKey = 'glider'; gliderPad().reset(); show('s-glider'); }
   gliderPad().state(s, profile.av);
+}
+
+// Treasure Sail: its own screen with the 3D sea (js/sailpad.js).
+let sailP = null;
+function sailPad() {
+  if (!sailP) {
+    sailP = createSailPad({ root: $('#sailRoot'), getCode: () => code, pid, avatarSVG, toHost, choiceStyle: CHOICE_STYLE, esc });
+    if (new URLSearchParams(location.search).has('debug')) window.__sail = sailP.debug;
+  }
+  return sailP;
+}
+function renderSail(s) {
+  if (shownKey !== 'sail') { shownKey = 'sail'; sailPad().reset(); show('s-sail'); }
+  sailPad().state(s, profile.av);
 }
 
 // Voting for the next game (the teacher starts a vote in the lobby).

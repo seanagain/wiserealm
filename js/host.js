@@ -19,11 +19,12 @@ import territory from './modes/territory.js';
 import kart from './modes/kart.js';
 import runner from './modes/runner.js';
 import glider from './modes/glider.js';
+import sail from './modes/sail.js';
 import ctf from './modes/ctf.js';
 import garden from './modes/garden.js';
 import slides from './modes/slides.js';
 
-export const MODES = { raid, corners, treasure, maze, territory, ctf, garden, kart, runner, glider, slides };
+export const MODES = { raid, corners, treasure, maze, territory, ctf, garden, kart, runner, glider, sail, slides };
 const params = new URLSearchParams(location.search);
 // The game and question set can be switched in the lobby (same room code, same students).
 let set = getSet(params.get('set'));

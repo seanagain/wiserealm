@@ -5,7 +5,7 @@ import { avatarSVG, restrictAvatar } from './avatar.js';
 import { barChart, enableTips } from './charts.js';
 import { statusLine } from './challenge.js';
 
-const MODE_NAMES = { raid: 'Boss Raid', corners: 'Four Corners', treasure: 'Treasure Hunt', maze: 'Mr. C’s Maze', territory: 'Territory Battle', kart: 'Quiz Kart Rally', ctf: 'Capture the Flag', garden: 'Potion Garden', slides: 'Slide Quest', runner: 'Quiz Runner', glider: 'Sky Glider' };
+const MODE_NAMES = { raid: 'Boss Raid', corners: 'Four Corners', treasure: 'Treasure Hunt', maze: 'Mr. C’s Maze', territory: 'Territory Battle', kart: 'Quiz Kart Rally', ctf: 'Capture the Flag', garden: 'Potion Garden', slides: 'Slide Quest', runner: 'Quiz Runner', glider: 'Sky Glider', sail: 'Treasure Sail' };
 const day = d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const acc = g => (g.total ? Math.round((100 * g.correct) / g.total) : 0);
 

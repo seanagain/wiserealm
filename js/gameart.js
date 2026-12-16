@@ -104,10 +104,21 @@ function glider() {
   return g;
 }
 
+function sail() {
+  const g = makeGrid(W, H);
+  fillRect(g, 0, 0, W - 1, 12, (x, y) => (y < 6 ? '#6eb6ff' : '#a9d6ff'));
+  fillRect(g, 0, 13, W - 1, H - 1, (x, y) => ((x + y * 2) % 9 === 0 ? '#5aa0e0' : y < 20 ? '#2b72bd' : '#2366b0'));
+  fillRect(g, 30, 9, 44, 13, '#ecd59a'); fillRect(g, 33, 7, 41, 9, '#5aa245'); fillRect(g, 37, 2, 37, 8, '#7a4d22'); fillRect(g, 34, 1, 40, 3, '#3f8a35');
+  fillRect(g, 38, 10, 41, 12, '#8b5a2b'); fillRect(g, 39, 10, 40, 10, '#ffd23f');
+  fillRect(g, 8, 24, 24, 26, '#7a4d22'); fillRect(g, 10, 27, 22, 27, '#5c3a1a');
+  fillRect(g, 16, 8, 16, 23, '#3b2412'); fillRect(g, 17, 9, 23, 21, '#f4f1de'); fillRect(g, 10, 12, 15, 21, '#f4f1de'); fillRect(g, 16, 6, 20, 7, '#e63946');
+  return g;
+}
+
 export function gameArt(id) {
   if (id === 'raid') return bossSVG(0);
   if (id === 'maze') return `<div class="ga-maze">${svg(maze())}<div class="ga-mrc">${bossSVG(4)}</div></div>`;
-  const f = { corners, treasure, territory, kart, ctf, runner, glider }[id];
+  const f = { corners, treasure, territory, kart, ctf, runner, glider, sail }[id];
   return f ? svg(f()) : '';
 }
 export { avatarSVG, px };
