@@ -166,8 +166,10 @@ export default {
   settings(ctx, el, persist) {
     const { S } = ctx;
     S.kartLaps = S.kartLaps || 3; S.kartMins = S.kartMins || 6; S.kartDrive = S.kartDrive || 'pedals'; S.kartOff = S.kartOff || 'spin';
+    if (S.kartEndPct === undefined) S.kartEndPct = 0;
     el.innerHTML = `<label>Laps <select id="kLaps">${[2, 3, 4, 5].map(n => `<option value="${n}">${n} laps</option>`).join('')}</select></label>
-      <label>Time limit <select id="kMins">${[4, 6, 8, 10].map(n => `<option value="${n}">${n} min</option>`).join('')}</select></label>
+      <label>Time limit <select id="kMins">${[3, 4, 6, 8, 10].map(n => `<option value="${n}">${n} min</option>`).join('')}</select></label>
+      <label title="When enough players have finished, the race ends 15 seconds later">End the race <select id="kEnd"><option value="0">When time runs out</option><option value="50">When half finish</option><option value="75">When 75% finish</option><option value="90">When 90% finish</option></select></label>
       <label>Driving <select id="kDrive"><option value="pedals">Gas ▲ and reverse ▼ buttons</option><option value="auto">Auto-drive (easier)</option></select></label>
       <label>Leaving the road <select id="kOff"><option value="spin">Spin out after a moment on the grass</option><option value="slow">Only slows you down</option></select></label>
       <p class="muted" style="margin:-6px 0 0;font-size:.82rem">One question per lap, plus one for each banana peel hit. Each iPad shows a 3D road view.</p>`;
@@ -179,6 +181,8 @@ export default {
     of.onchange = () => { S.kartOff = of.value; persist(); };
     l.onchange = () => { S.kartLaps = +l.value; persist(); };
     m.onchange = () => { S.kartMins = +m.value; persist(); };
+    const en = el.querySelector('#kEnd'); en.value = String(S.kartEndPct || 0);
+    en.onchange = () => { S.kartEndPct = +en.value; persist(); };
   },
 
   mount(ctx) {
@@ -213,6 +217,17 @@ export default {
         const tEl = ctx.$('#mzTimer'); if (tEl) { tEl.textContent = clock; tEl.classList.toggle('urgent', left < 30000); }
         ctx.setStatus(`⏱ ${clock} left · ${T.finished} / ${all.length} finished`);
         const humansLeft = all.filter(p => !p.bot && !p.m.fin).length;
+        // "End the race when X% finish": once enough real players are done, 15 seconds more for the rest.
+        const pct = S.kartEndPct || 0;
+        if (pct && !T.closing) {
+          const racers = all.some(p => !p.bot) ? all.filter(p => !p.bot) : all, done = racers.filter(p => p.m.fin).length;
+          if (racers.length && done < racers.length && done / racers.length >= pct / 100) {
+            T.closing = true; T.endAt = Math.min(T.endAt, now + 15000);
+            ctx.setRoundMsg(`<span style="color:var(--gold)">🏁 ${done} of ${racers.length} have finished! The race ends in 15 seconds…</span>`);
+            ctx.sfx('warning'); ctx.broadcast();
+            ctx.send({ t: 'kmsg', line: '⏱ Most racers have finished: 15 seconds left!' }); // one message to everyone
+          }
+        }
         if (left <= 0 || (all.length && T.finished === all.length) || (humansLeft === 0 && all.some(p => !p.bot))) { clearInterval(iv); resolve(); return; }
         for (const p of all) {
           ensure(ctx, p);

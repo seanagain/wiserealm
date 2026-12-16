@@ -239,7 +239,7 @@ function onMsg(m) {
     } else {
       joined = false; $('#joinErr').textContent = m.reason || 'Could not join.'; show('s-join');
     }
-  } else if (m.t === 'kr' || m.t === 'ks') {
+  } else if (m.t === 'kr' || m.t === 'ks' || m.t === 'kmsg') {
     if (joined) kartPad().onMsg(m);
   } else if (m.t === 'mq' || m.t === 'mres') {
     if (joined && last && last.mode === 'kart') kartPad().onMsg(m);

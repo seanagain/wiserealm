@@ -345,6 +345,8 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
         $r('.kp-kind').textContent = m.kind === 'banana' ? '🍌 Banana slip! Answer to drive on' : m.kind === 'spin' ? '💫 Spun out! Answer to get back on the road' : `🚦 Quiz gate: lap ${Math.min(sentLap + 1, laps)} of ${laps}`;
         $r('.kp-prompt').textContent = m.q.prompt;
         $r('.kp-choices').innerHTML = m.q.choices.map((c, i) => `<button class="choice ${choiceStyle[i].cls}" data-c="${i}"><span class="ico">${choiceStyle[i].icon}</span><span>${esc(c)}</span></button>`).join('');
+      } else if (m.t === 'kmsg') {
+        if (!me.fin) flash(String(m.line || '').slice(0, 120));
       } else if (m.t === 'mres') {
         qToken = null; $r('.kp-q').hidden = true;
         const now = performance.now();
