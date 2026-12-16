@@ -14,7 +14,7 @@ const MAX_REVERSE = 42, BRAKE = 230, COAST = 70, OFF_SPIN_AFTER = 1.3, OFF_SPIN_
 const SEND_MS = 900;
 
 export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceStyle, esc }) {
-  const T = buildTrack();
+  let T = buildTrack();
   root.innerHTML = `
     <div class="kp-view">
       <canvas width="${VW}" height="${VH}"></canvas>
@@ -43,8 +43,20 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
   const sprites = new Map(); // slot → kart sprite canvas
 
   // ---------------- sky + far hills (drawn into the buffer) ----------------
-  const sky = [];
-  for (let y = 0; y < HORIZON; y++) { const t = y / HORIZON; sky.push(rgb(120 + 80 * t, 190 + 40 * t, 255)); }
+  let sky = [], FAR = 0, HILL = 0, GRASS_FAR = [];
+  const stars = Array.from({ length: 60 }, () => [Math.random() * 512 | 0, Math.random() * (HORIZON - 20) | 0]);
+  // the sky, hills and far grass for the track the teacher picked
+  function useTrack(id) {
+    if (T.id === id && sky.length) return false;
+    T = buildTrack(id);
+    const th = T.theme, [a, b] = th.sky;
+    sky = []; for (let y = 0; y < HORIZON; y++) { const t = y / HORIZON; sky.push(rgb(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)); }
+    FAR = rgb(...th.far); HILL = rgb(...th.hills);
+    const hex = h => { const n = parseInt(h.slice(1), 16); return rgb(n >> 16, (n >> 8) & 255, n & 255); };
+    GRASS_FAR = th.ground.map(hex);
+    boxCooldown.clear();
+    return true;
+  }
   const hills = new Float32Array(512), far = new Float32Array(512);
   for (let i = 0; i < 512; i++) {
     const a = (i / 512) * Math.PI * 2;
@@ -52,7 +64,7 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     far[i] = 16 + 8 * Math.sin(a * 2 + 2) + 4 * Math.sin(a * 5) + (Math.sin(a * 11) > 0.6 ? 6 : 0);
   }
   function rgb(r, g, b) { return (255 << 24 | (b & 255) << 16 | (g & 255) << 8 | (r & 255)) >>> 0; }
-  const GRASS_FAR = [rgb(90, 162, 69), rgb(82, 154, 62)];
+  useTrack('meadow');
 
   // ---------------- drawing ----------------
   function render(now) {
@@ -65,8 +77,8 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
       const fh = far[k], hh = hills[(k * 2) % 512];
       for (let y = 0; y < HORIZON; y++) {
         let c = sky[y];
-        if (y > HORIZON - fh) c = rgb(110, 128, 170);
-        if (y > HORIZON - hh) c = rgb(64, 122, 70);
+        if (y > HORIZON - fh) c = FAR;
+        if (y > HORIZON - hh) c = HILL;
         buf[y * VW + x] = c;
       }
     }
@@ -83,6 +95,12 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
       }
     }
     ctx.putImageData(img, 0, 0);
+    if (T.theme.stars) {
+      ctx.fillStyle = '#fff';
+      for (const [sx, sy] of stars) { const x = ((sx - (me.a / (Math.PI * 2)) * 512) % 512 + 512) % 512 * (VW / 256) - VW / 2; if (x >= 0 && x < VW && (sy + (now >> 9)) % 7) ctx.fillRect(x | 0, sy, 1, 1); }
+      ctx.fillStyle = '#fff6c8'; const mx = ((300 - (me.a / (Math.PI * 2)) * 512) % 512 + 512) % 512 * (VW / 256) - VW / 2;
+      if (mx > -20 && mx < VW + 20) { ctx.beginPath(); ctx.arc(mx, 16, 8, 0, 7); ctx.fill(); }
+    }
     // things standing on the track, far to near
     const things = [];
     const project = (x, y) => { const px = x - camx, py = y - camy, z = px * dirx + py * diry; if (z < 6 || z > 420) return null; const lx = px * rx + py * ry; return { z, sx: VW / 2 + (lx * FOCAL) / z, sy: HORIZON + (CAM_H * FOCAL) / z, k: FOCAL / z }; };
@@ -101,6 +119,47 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
   function drawTree(p, kind) {
     const w = 22 * p.k, h = 34 * p.k, x = p.sx - w / 2, y = p.sy - h;
     if (w < 1) return;
+    if (kind === 'snowpine') {
+      ctx.fillStyle = '#5a3a24'; ctx.fillRect(p.sx - w * 0.08, p.sy - h * 0.3, w * 0.16, h * 0.3);
+      ctx.fillStyle = '#2e5e48'; ctx.beginPath(); ctx.moveTo(p.sx, y); ctx.lineTo(x, p.sy - h * 0.25); ctx.lineTo(x + w, p.sy - h * 0.25); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(p.sx, y); ctx.lineTo(p.sx - w * 0.22, y + h * 0.28); ctx.lineTo(p.sx + w * 0.22, y + h * 0.28); ctx.fill();
+      ctx.fillRect(x + w * 0.1, p.sy - h * 0.3, w * 0.8, h * 0.05);
+      return;
+    }
+    if (kind === 'snowman') {
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(p.sx, p.sy - h * 0.18, w * 0.32, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(p.sx, p.sy - h * 0.48, w * 0.22, 0, 7); ctx.fill();
+      ctx.fillStyle = '#1b1430'; ctx.fillRect(p.sx - w * 0.16, p.sy - h * 0.78, w * 0.32, h * 0.12); ctx.fillRect(p.sx - w * 0.24, p.sy - h * 0.67, w * 0.48, h * 0.03);
+      ctx.fillStyle = '#ff7b00'; ctx.fillRect(p.sx, p.sy - h * 0.5, w * 0.16, h * 0.04);
+      return;
+    }
+    if (kind === 'cactus') {
+      ctx.fillStyle = '#3f8a35';
+      ctx.fillRect(p.sx - w * 0.1, y + h * 0.1, w * 0.2, h * 0.9);
+      ctx.fillRect(p.sx - w * 0.38, p.sy - h * 0.6, w * 0.12, h * 0.3); ctx.fillRect(p.sx - w * 0.38, p.sy - h * 0.38, w * 0.3, h * 0.08);
+      ctx.fillRect(p.sx + w * 0.26, p.sy - h * 0.75, w * 0.12, h * 0.35); ctx.fillRect(p.sx + w * 0.08, p.sy - h * 0.48, w * 0.3, h * 0.08);
+      ctx.fillStyle = '#58a845'; ctx.fillRect(p.sx - w * 0.1, y + h * 0.1, w * 0.06, h * 0.9);
+      return;
+    }
+    if (kind === 'rock') {
+      ctx.fillStyle = '#8a6a4a'; ctx.beginPath(); ctx.ellipse(p.sx, p.sy - h * 0.15, w * 0.5, h * 0.22, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#a8845e'; ctx.beginPath(); ctx.ellipse(p.sx - w * 0.1, p.sy - h * 0.2, w * 0.25, h * 0.12, 0, Math.PI, 0); ctx.fill();
+      return;
+    }
+    if (kind === 'tower') {
+      const tw = w * 0.7, th = h * 1.5, tx = p.sx - tw / 2, ty = p.sy - th;
+      ctx.fillStyle = '#5b5866'; ctx.fillRect(tx, ty, tw, th);
+      ctx.fillStyle = '#4a4754'; for (let i = 0; i < 3; i++) ctx.fillRect(tx + i * tw * 0.4, ty - th * 0.08, tw * 0.22, th * 0.08);
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(p.sx - tw * 0.1, ty + th * 0.25, tw * 0.2, th * 0.14);
+      ctx.fillStyle = '#7b4fd0'; ctx.fillRect(p.sx, ty - th * 0.35, Math.max(1, tw * 0.04), th * 0.28); ctx.fillRect(p.sx, ty - th * 0.35, tw * 0.3, th * 0.1);
+      return;
+    }
+    if (kind === 'lamp') {
+      ctx.fillStyle = '#2a2632'; ctx.fillRect(p.sx - w * 0.04, p.sy - h * 0.9, w * 0.08, h * 0.9);
+      ctx.fillStyle = 'rgba(255,210,63,.35)'; ctx.beginPath(); ctx.arc(p.sx, p.sy - h * 0.95, w * 0.35, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffd23f'; ctx.fillRect(p.sx - w * 0.1, p.sy - h, w * 0.2, h * 0.12);
+      return;
+    }
+    kind = kind === 'pine' || kind === 1 ? 1 : 0;
     ctx.fillStyle = '#5a3a24'; ctx.fillRect(p.sx - w * 0.08, p.sy - h * 0.35, w * 0.16, h * 0.35);
     ctx.fillStyle = kind ? '#2e6b3c' : '#3f8a35';
     if (kind) { ctx.beginPath(); ctx.moveTo(p.sx, y); ctx.lineTo(x, p.sy - h * 0.3); ctx.lineTo(x + w, p.sy - h * 0.3); ctx.fill(); }
@@ -309,6 +368,7 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
   return {
     // state from the projector (phase intro/play)
     state(s) {
+      if (s.track && useTrack(s.track)) place();
       laps = s.laps || laps;
       if (s.drive) setDrive(s.drive);
       if (s.off) offRule = s.off === 'slow' ? 'slow' : 'spin';
@@ -321,6 +381,7 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
       if (m.t === 'kr') {
         roster = Array.isArray(m.r) ? m.r.map(e => ({ tag: e[0], name: String(e[1] || ''), av: e[2] })) : [];
         if (m.laps) laps = m.laps;
+        if (m.track && useTrack(m.track)) place();
         const tag = heroTag(getCode(), pid), slot = roster.findIndex(r => r.tag === tag);
         if (slot !== mySlot || ver !== m.v) { roster.forEach((r, i) => makeSprite(i, r.av)); }
         if (slot !== mySlot) { mySlot = slot; place(); }

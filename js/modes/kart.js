@@ -5,7 +5,7 @@
 //
 // Messages: each iPad drives its own kart and reports its position about once a second; the
 // projector sends everyone one combined update a second.
-import { buildTrack, paintTrack, WORLD } from '../karttrack.js';
+import { buildTrack, paintTrack, WORLD, TRACKS, trackId } from '../karttrack.js';
 import { heroTag } from '../terview.js';
 
 const SNAP_MS = 1000, MAX_SPEED = 210;
@@ -112,7 +112,7 @@ function sendRoster(ctx) {
   syncRoster(ctx);
   const r = [];
   for (const p of ctx.players()) r[p.m.slot] = [heroTag(ctx.code, p.id), p.name, p.av];
-  ctx.send({ t: 'kr', v: T.ver, laps: ctx.S.kartLaps || 3, r: r.map(e => e || ['', '', {}]) });
+  ctx.send({ t: 'kr', v: T.ver, track: T.track.id, laps: ctx.S.kartLaps || 3, r: r.map(e => e || ['', '', {}]) });
 }
 function sendSnap(ctx) {
   const T = ctx.G.extra;
@@ -167,7 +167,9 @@ export default {
     const { S } = ctx;
     S.kartLaps = S.kartLaps || 3; S.kartMins = S.kartMins || 6; S.kartDrive = S.kartDrive || 'pedals'; S.kartOff = S.kartOff || 'spin';
     if (S.kartEndPct === undefined) S.kartEndPct = 0;
-    el.innerHTML = `<label>Laps <select id="kLaps">${[2, 3, 4, 5].map(n => `<option value="${n}">${n} laps</option>`).join('')}</select></label>
+    S.kartTrack = trackId(S.kartTrack);
+    el.innerHTML = `<label>Track <select id="kTrack">${Object.entries(TRACKS).map(([id, t]) => `<option value="${id}">${t.name}</option>`).join('')}<option value="random">🎲 Surprise me</option></select></label>
+      <label>Laps <select id="kLaps">${[2, 3, 4, 5].map(n => `<option value="${n}">${n} laps</option>`).join('')}</select></label>
       <label>Time limit <select id="kMins">${[3, 4, 6, 8, 10].map(n => `<option value="${n}">${n} min</option>`).join('')}</select></label>
       <label title="When enough players have finished, the race ends 15 seconds later">End the race <select id="kEnd"><option value="0">When time runs out</option><option value="50">When half finish</option><option value="75">When 75% finish</option><option value="90">When 90% finish</option></select></label>
       <label>Driving <select id="kDrive"><option value="pedals">Gas ▲ and reverse ▼ buttons</option><option value="auto">Auto-drive (easier)</option></select></label>
@@ -183,14 +185,17 @@ export default {
     m.onchange = () => { S.kartMins = +m.value; persist(); };
     const en = el.querySelector('#kEnd'); en.value = String(S.kartEndPct || 0);
     en.onchange = () => { S.kartEndPct = +en.value; persist(); };
+    const tk = el.querySelector('#kTrack'); tk.value = S.kartRandom ? 'random' : S.kartTrack;
+    tk.onchange = () => { S.kartRandom = tk.value === 'random'; if (!S.kartRandom) S.kartTrack = tk.value; persist(); };
   },
 
   mount(ctx) {
     ctx.stage.innerHTML = `<div class="kr-wrap"><div class="kr-map" id="krMap"><canvas id="krCanvas"></canvas><div id="krBananas"></div><div id="krLayer"></div></div>
       <div class="mz-side"><div class="card mz-timer-card"><div class="muted">TIME LEFT</div><div class="mz-timer" id="mzTimer">--:--</div></div>
       <div class="card cboard" id="krSide"></div></div></div>`;
-    ctx.G.extra = { track: buildTrack(), nextSlot: 0, bananas: [], seq: 1, finished: 0 };
-    paintTrack(ctx.$('#krCanvas'));
+    const ids = Object.keys(TRACKS), id = ctx.S.kartRandom ? ids[Math.floor(Math.random() * ids.length)] : trackId(ctx.S.kartTrack);
+    ctx.G.extra = { track: buildTrack(id), nextSlot: 0, bananas: [], seq: 1, finished: 0 };
+    paintTrack(ctx.$('#krCanvas'), 1, id);
     ctx.heroEls.clear();
     for (const p of ctx.players()) { p.m = {}; ensure(ctx, p); }
     drawKarts(ctx); renderSide(ctx);
@@ -199,7 +204,7 @@ export default {
   async start(ctx) {
     sendRoster(ctx); ctx.broadcast();
     ctx.sfx('warning');
-    await ctx.intro(`<span style="color:var(--gold)">🏎 QUIZ KART RALLY</span><br>${ctx.S.kartLaps || 3} laps · quiz gate every lap<br><span style="font-size:.5em" class="muted">${(ctx.S.kartDrive || 'pedals') === 'auto' ? 'Steer with ◀ ▶ on your iPad (▼ to back up).' : 'Hold ▲ to drive, ▼ to brake and back up, ◀ ▶ to steer.'} Stay on the road! Grab ? boxes for turbos and banana peels!</span>`, 3000);
+    await ctx.intro(`<span style="color:var(--gold)">🏎 QUIZ KART RALLY</span><br>${ctx.G.extra.track.theme.name} · ${ctx.S.kartLaps || 3} laps · quiz gate every lap<br><span style="font-size:.5em" class="muted">${(ctx.S.kartDrive || 'pedals') === 'auto' ? 'Steer with ◀ ▶ on your iPad (▼ to back up).' : 'Hold ▲ to drive, ▼ to brake and back up, ◀ ▶ to steer.'} Stay on the road! Grab ? boxes for turbos and banana peels!</span>`, 3000);
     for (const n of ['3', '2', '1']) { await ctx.intro(`<span style="font-size:2.4em">${n}</span>`, 700); }
   },
 
@@ -286,7 +291,7 @@ export default {
   addPlayer(ctx, p) { p.m = {}; p.asked = 0; ensure(ctx, p); drawKarts(ctx); renderSide(ctx); },
   rejoin(ctx, p) { ctx.G.extra.rosterAt = 0; sendRoster(ctx); if (p.m && p.m.busy) resend(ctx, p); },
 
-  publicState(ctx) { const T = ctx.G.extra; return { laps: ctx.S.kartLaps || 3, drive: ctx.S.kartDrive || 'pedals', off: ctx.S.kartOff || 'spin', ...(T && T.endAt ? { left: Math.max(0, T.endAt - performance.now()) } : {}) }; },
+  publicState(ctx) { const T = ctx.G.extra; return { ...(T && T.track ? { track: T.track.id } : {}), laps: ctx.S.kartLaps || 3, drive: ctx.S.kartDrive || 'pedals', off: ctx.S.kartOff || 'spin', ...(T && T.endAt ? { left: Math.max(0, T.endAt - performance.now()) } : {}) }; },
   tag(ctx, p) { return p.m && p.m.slot !== undefined ? tagOf(ctx, p) : ''; },
   hud(ctx) { const T = ctx.G.extra; return T && T.finished !== undefined ? `${T.finished} finished` : ''; },
 
