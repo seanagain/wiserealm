@@ -9,6 +9,7 @@ import { createTerPad } from './terpad.js';
 import { gameArt } from './gameart.js';
 import { createKartPad } from './kartpad.js';
 import { createRunnerPad } from './runnerpad.js';
+import { createGliderPad } from './gliderpad.js';
 import { createMazePad } from './mazepad.js';
 import { BOSSES, bossSVG } from './boss.js';
 import { noTapZoom } from './nozoom.js';
@@ -244,6 +245,8 @@ function onMsg(m) {
     }
   } else if (m.t === 'mzmap' || m.t === 'mzs' || m.t === 'mzfix') {
     if (joined) mazePad().onMsg(m);
+  } else if (m.t === 'gq' || m.t === 'gs') {
+    if (joined) gliderPad().onMsg(m);
   } else if (m.t === 'rq' || m.t === 'rs') {
     if (joined) runnerPad().onMsg(m);
   } else if (m.t === 'kr' || m.t === 'ks' || m.t === 'kmsg') {
@@ -329,9 +332,11 @@ function render(s) {
   $('#waitBook').hidden = !(s.phase === 'lobby' && s.book);
   if (s.phase !== 'play' && kart && s.phase !== 'intro') kart.stop();
   if (s.phase !== 'play' && runnerP && s.phase !== 'intro') runnerP.stop();
+  if (s.phase !== 'play' && gliderP && s.phase !== 'intro') gliderP.stop();
   if (s.phase !== 'play' && mazeP) mazeP.stop();
   if (s.phase === 'intro' && s.mode === 'kart') { renderKart(s); return; }
   if (s.phase === 'intro' && s.mode === 'runner') { renderRunner(s); return; }
+  if (s.phase === 'intro' && s.mode === 'glider') { renderGlider(s); return; }
   if (s.phase === 'lobby' || s.phase === 'intro') {
     myAns = -1; myPick = -1;
     renderTeamPick(s);
@@ -360,6 +365,8 @@ function render(s) {
     renderKart(s);
   } else if (s.phase === 'play' && s.mode === 'runner') {
     renderRunner(s);
+  } else if (s.phase === 'play' && s.mode === 'glider') {
+    renderGlider(s);
   } else if (s.phase === 'play') {
     renderMaze(s);
   } else if (s.phase === 'reveal') {
@@ -413,6 +420,20 @@ function runnerPad() {
 function renderRunner(s) {
   if (shownKey !== 'runner') { shownKey = 'runner'; runnerPad().reset(); show('s-runner'); }
   runnerPad().state(s, profile.av);
+}
+
+// Sky Glider: its own screen with the 3D sky (js/gliderpad.js).
+let gliderP = null;
+function gliderPad() {
+  if (!gliderP) {
+    gliderP = createGliderPad({ root: $('#gliderRoot'), getCode: () => code, pid, avatarSVG, toHost, choiceStyle: CHOICE_STYLE, esc });
+    if (new URLSearchParams(location.search).has('debug')) window.__glider = gliderP.debug;
+  }
+  return gliderP;
+}
+function renderGlider(s) {
+  if (shownKey !== 'glider') { shownKey = 'glider'; gliderPad().reset(); show('s-glider'); }
+  gliderPad().state(s, profile.av);
 }
 
 // Voting for the next game (the teacher starts a vote in the lobby).

@@ -896,7 +896,7 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 @media (max-width: 1000px) { .kr-wrap { grid-template-columns: 1fr; } }
 /* Quiz Kart Rally: iPad */
 .kart-screen { padding: 0; justify-content: flex-start; }
-.kart-screen #kartRoot, .kart-screen #runnerRoot { width: 100%; max-width: 1100px; }
+.kart-screen #kartRoot, .kart-screen #runnerRoot, .kart-screen #gliderRoot { width: 100%; max-width: 1100px; }
 .kp-view { position: relative; width: 100%; aspect-ratio: 320 / 200; max-height: 100dvh; margin: 0 auto; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
 .kp-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
 .kp-hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; padding: 8px 12px; font-family: var(--pixel); font-size: clamp(.7rem, 2.4vw, 1.2rem); color: #fff; text-shadow: 2px 2px 0 #1b1430; pointer-events: none; }
@@ -1031,3 +1031,25 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .mzp-view .kp-btn.held { background: var(--gold); color: var(--ink); }
 .mzp-msg { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 6px 12px; border: 3px solid var(--ink); background: #3b3575; color: #fff; font-weight: 700; white-space: nowrap; pointer-events: none; }
 .mzp-msg.good { background: #2a9d5c; }
+
+/* Sky Glider: projector sky */
+.gl-sky { position: relative; min-height: 360px; overflow: hidden; background: linear-gradient(#4d8fe8, #bfe0ff 75%); border: 4px solid var(--ink); }
+.gl-hills { position: absolute; left: 0; right: 0; bottom: 0; height: 9%; background: repeating-linear-gradient(90deg, #62a84b 0 40px, #579d42 40px 80px); border-top: 3px solid #3f7a30; }
+.gl-cloud { position: absolute; width: 140px; height: 34px; background: rgba(255,255,255,.85); border-radius: 30px; animation: glCloud 40s linear infinite; }
+.gl-cloud::before { content: ''; position: absolute; left: 30px; top: -18px; width: 60px; height: 40px; background: inherit; border-radius: 50%; }
+.gl-cloud.c1 { top: 14%; animation-duration: 46s; } .gl-cloud.c2 { top: 42%; animation-duration: 60s; animation-delay: -20s; } .gl-cloud.c3 { top: 68%; animation-duration: 52s; animation-delay: -35s; }
+@keyframes glCloud { from { left: 105%; } to { left: -20%; } }
+.gl-flyer { position: absolute; width: 50px; transform: translate(-50%, -30%); transition: top 1.2s ease-in-out; z-index: 2; text-align: center; }
+.gl-flyer .av-wrap { width: 70%; margin: 0 auto; aspect-ratio: 26 / 24; }
+.gl-flyer .nm { font-size: 9px; background: var(--ink); padding: 0 3px; white-space: nowrap; margin: 0 -60%; }
+.gl-wing { height: 12px; margin: 0 -14px -4px; background: linear-gradient(170deg, transparent 45%, #e63946 46%) left / 50% 100% no-repeat, linear-gradient(190deg, transparent 45%, #e63946 46%) right / 50% 100% no-repeat; }
+.gl-flyer.lead::before { content: '👑'; position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 16px; }
+/* Sky Glider: iPad */
+.gl-view .rn-hud { bottom: 10px; }
+.gl-meter { position: absolute; right: 10px; top: 30%; width: 14px; height: 36%; border: 3px solid var(--ink); background: rgba(27, 20, 48, .5); display: flex; align-items: flex-end; pointer-events: none; }
+.gl-fill { width: 100%; background: linear-gradient(#ffd23f, #2a9d5c); transition: height .3s; }
+.gl-meter.low .gl-fill { background: #c0283f; }
+.gl-pad { position: absolute; left: 10px; bottom: 10px; display: grid; grid-template-columns: repeat(3, clamp(52px, 10vw, 92px)); grid-template-rows: repeat(2, clamp(52px, 10vw, 92px)); gap: 6px; }
+.gl-pad .kp-btn { position: static; width: 100%; height: 100%; font-size: clamp(1.2rem, 3.4vw, 2.2rem); }
+.gl-pad .gl-u { grid-column: 2; grid-row: 1; } .gl-pad .gl-l { grid-column: 1; grid-row: 2; } .gl-pad .gl-r { grid-column: 3; grid-row: 2; } .gl-pad .gl-d { grid-column: 2; grid-row: 2; }
+.gl-pad .kp-btn.held { background: var(--gold); color: var(--ink); }

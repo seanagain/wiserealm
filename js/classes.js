@@ -6,7 +6,7 @@ import { barChart, sparkline, pctBar, enableTips } from './charts.js';
 import { challengeCard, bigScreen, animateBars } from './challenge.js';
 import { BOSSES } from './boss.js';
 
-const MODE_NAMES = { raid: 'Boss Raid', corners: 'Four Corners', treasure: 'Treasure Hunt', maze: 'Mr. C’s Maze', territory: 'Territory Battle', kart: 'Quiz Kart Rally', ctf: 'Capture the Flag', garden: 'Potion Garden', slides: 'Slide Quest', runner: 'Quiz Runner' };
+const MODE_NAMES = { raid: 'Boss Raid', corners: 'Four Corners', treasure: 'Treasure Hunt', maze: 'Mr. C’s Maze', territory: 'Territory Battle', kart: 'Quiz Kart Rally', ctf: 'Capture the Flag', garden: 'Potion Garden', slides: 'Slide Quest', runner: 'Quiz Runner', glider: 'Sky Glider' };
 const day = d => (d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '-');
 const when = d => (d ? new Date(d).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-');
 const joinUrl = () => new URL('me.html', location.href).href.replace(/^https?:\/\//, '');
