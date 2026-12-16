@@ -1021,3 +1021,13 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .rn-msg { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); padding: 8px 14px; border: 3px solid var(--ink); font-weight: 700; font-size: clamp(.9rem, 2.6vw, 1.4rem); color: #fff; pointer-events: none; white-space: nowrap; }
 .rn-msg.good { background: #2a9d5c; } .rn-msg.bad { background: #c0283f; }
 .rn-left { left: 12px; } .rn-right { right: 12px; }
+
+/* Mr. C's Maze 3D view on the iPad */
+.mz3d { width: 100%; max-width: min(1100px, calc((100dvh - 170px) * 1.6)); }
+.maze-screen.v3-mode { gap: 8px; padding-top: 8px; }
+.maze-screen.v3-mode .mz-msg { min-height: 0; padding: 8px 12px; font-size: 1rem; }
+.mzp-view .mzp-l { left: 12px; } .mzp-view .mzp-r { left: calc(24px + clamp(70px, 16vw, 130px)); }
+.mzp-view .mzp-f { right: 12px; bottom: calc(24px + clamp(70px, 16vw, 130px)); } .mzp-view .mzp-b { right: 12px; }
+.mzp-view .kp-btn.held { background: var(--gold); color: var(--ink); }
+.mzp-msg { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 6px 12px; border: 3px solid var(--ink); background: #3b3575; color: #fff; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.mzp-msg.good { background: #2a9d5c; }

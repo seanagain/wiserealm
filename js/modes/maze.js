@@ -3,6 +3,7 @@
 // the maze; if he catches a hero they battle: a correct answer bonks him away, a wrong one
 // costs a heart. Escape through the exit for big points. Everyone plays at their own pace.
 import { BOSSES, bossSVG } from '../boss.js';
+import { heroTag } from '../terview.js';
 
 const MRC = Math.max(0, BOSSES.findIndex(b => b.custom === 'mrc'));
 const SIZES = { small: [9, 5], medium: [12, 7], large: [15, 8] };
@@ -87,6 +88,8 @@ function build(ctx) {
   T.mrcs = Array.from({ length: nMrc }, (_, i) => ({ id: i, ...farSpot(T), last: 0, stunUntil: performance.now() + 6000, busy: false }));
   T.finished = 0;
   T.events = [];
+  T.v3 = ctx.S.mazeView === '3d';
+  T.ver = Math.random().toString(36).slice(2, 8);
   return T;
 }
 
@@ -279,7 +282,7 @@ function answer(ctx, p, token, c) {
     }
   }
   place(ctx, p);
-  ctx.send({ t: 'mres', to: p.id, ok, line, hp: p.m.hearts, score: p.score, bolts: p.m.bolts });
+  ctx.send({ t: 'mres', to: p.id, ok, line, hp: p.m.hearts, score: p.score, bolts: p.m.bolts, ...(T.v3 ? { x: p.m.x, y: p.m.y } : {}), ...(ok && b.kind === 'gate' ? { gate: b.gate } : {}) });
   renderBoard(ctx);
 }
 
@@ -296,6 +299,53 @@ function finish(ctx, p) {
   renderBoard(ctx);
 }
 
+// ---------------- 3D view: each iPad walks its own hero ----------------
+// The maze, once (and again for anyone who reloads or joins late).
+function sendMap(ctx) {
+  const T = ctx.G.extra;
+  ctx.send({ t: 'mzmap', v: T.ver, W: T.W, H: T.H, rows: T.g.map(r => r.join('')), gates: T.gates.map(g => [g.id, g.x, g.y]),
+    start: [T.start.x, T.start.y], exit: [T.exit.x, T.exit.y], ed: T.edison ? 1 : 0,
+    pl: ctx.players().map(p => [heroTag(ctx.code, p.id), p.av]) });
+}
+// One small update a second: Mr. C, the gems and bolts left, and where every hero is.
+function sendSnap(ctx) {
+  const T = ctx.G.extra, now = performance.now();
+  ctx.send({ t: 'mzs', v: T.ver, m: T.mrcs.map(m => [m.x, m.y, now < m.stunUntil ? 1 : 0]), g: [...T.gems], b: [...T.bolts],
+    p: ctx.players().filter(p => !p.m.finished).slice(0, 60).map(p => [heroTag(ctx.code, p.id), p.m.x, p.m.y]) });
+}
+// An iPad says its hero is on (x, y). Check it could have walked there (no walls, no locked gates).
+function walkTo(ctx, p, x, y) {
+  const T = ctx.G.extra, now = performance.now();
+  if (!T.v3 || p.m.finished || p.m.busy || !Number.isInteger(x) || !Number.isInteger(y)) return;
+  if (x === p.m.x && y === p.m.y) return;
+  const allowed = 2 + Math.floor((now - (p.m.posAt || 0)) / 170);
+  const blocked = (nx, ny) => { const g = T.gateAt.get(key(nx, ny)); return g && !p.m.unlocked.has(g.id); };
+  // short search from where the projector thinks the hero is
+  const seen = new Map([[key(p.m.x, p.m.y), 0]]), q = [[p.m.x, p.m.y]];
+  let ok = false;
+  for (let i = 0; i < q.length && !ok; i++) {
+    const [cx, cy] = q[i], d = seen.get(key(cx, cy));
+    if (d >= allowed) continue;
+    for (const [dx, dy] of Object.values(DIRS)) {
+      const nx = cx + dx, ny = cy + dy, k = key(nx, ny);
+      if (!T.g[ny] || T.g[ny][nx] !== 0 || seen.has(k) || blocked(nx, ny)) continue;
+      seen.set(k, d + 1); q.push([nx, ny]);
+      if (nx === x && ny === y) { ok = true; break; }
+    }
+  }
+  if (!ok) { ctx.send({ t: 'mzfix', to: p.id, x: p.m.x, y: p.m.y }); return; }
+  p.m.posAt = now;
+  arrive(ctx, p, x, y);
+}
+// An iPad walked into a locked gate next to it.
+function bumpGate(ctx, p, id) {
+  const T = ctx.G.extra, gate = T.gates[id];
+  if (!T.v3 || !gate || p.m.busy || p.m.finished) return;
+  if (Math.abs(gate.x - p.m.x) + Math.abs(gate.y - p.m.y) !== 1) return;
+  if (p.m.unlocked.has(gate.id)) { ctx.send({ t: 'mres', to: p.id, ok: true, line: 'This gate is already open for you.', hp: p.m.hearts, score: p.score, bolts: p.m.bolts, gate: gate.id, x: p.m.x, y: p.m.y }); return; }
+  if (performance.now() >= p.m.cool) ask(ctx, p, 'gate', { gate: gate.id });
+}
+
 // ---------------- Movement ----------------
 function tryMove(ctx, p, d) {
   const T = ctx.G.extra, [dx, dy] = DIRS[d], nx = p.m.x + dx, ny = p.m.y + dy;
@@ -305,6 +355,12 @@ function tryMove(ctx, p, d) {
     if (performance.now() >= p.m.cool) ask(ctx, p, 'gate', { gate: gate.id });
     return;
   }
+  arrive(ctx, p, nx, ny);
+}
+
+// The hero is now on (nx, ny): pick up gems and bolts, and escape at the exit.
+function arrive(ctx, p, nx, ny) {
+  const T = ctx.G.extra;
   p.m.x = nx; p.m.y = ny;
   const k = key(nx, ny);
   if (T.gems.has(k)) {
@@ -354,7 +410,8 @@ function checkCatch(ctx, now) {
   const T = ctx.G.extra;
   for (const m of T.mrcs) {
     if (m.busy || now < m.stunUntil) continue;
-    const p = ctx.players().find(p => !p.m.finished && !p.m.busy && now >= p.m.inv && p.m.x === m.x && p.m.y === m.y);
+    const reach = T.v3 ? 1 : 0;
+    const p = ctx.players().find(p => !p.m.finished && !p.m.busy && now >= p.m.inv && Math.abs(p.m.x - m.x) + Math.abs(p.m.y - m.y) <= reach);
     if (!p) continue;
     m.busy = true;
     if (p.m.bolts > 0) {
@@ -382,14 +439,16 @@ export default {
 
   settings(ctx, el, persist) {
     const { S } = ctx;
-    S.mazeSize = S.mazeSize || 'medium'; S.mazeMins = S.mazeMins || 6; S.mazeMrc = S.mazeMrc || 'auto'; S.mazeStyle = S.mazeStyle || 'classic';
+    S.mazeSize = S.mazeSize || 'medium'; S.mazeMins = S.mazeMins || 6; S.mazeMrc = S.mazeMrc || 'auto'; S.mazeStyle = S.mazeStyle || 'classic'; S.mazeView = S.mazeView || 'map';
     el.innerHTML = `<label>Maze style <select id="mzStyle"><option value="classic">Classic</option><option value="edison">⚡ Edison Mode</option></select></label>
       <p class="muted" style="margin:-6px 0 0;font-size:.8rem" id="mzStyleHint"></p>
+      <label>On the iPads <select id="mzView"><option value="map">Arrow pad (watch the big screen)</option><option value="3d">🧊 3D view (walk inside the maze)</option></select></label>
       <label>Maze size <select id="mzSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
       <label>Time limit <select id="mzMins">${[3, 5, 6, 8, 10, 15].map(m => `<option value="${m}">${m} min</option>`).join('')}</select></label>
       <label>Wild Mr. C’s <select id="mzMrc"><option value="auto">Auto (1 per 10 players)</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>`;
     const sz = el.querySelector('#mzSize'), mn = el.querySelector('#mzMins'), mr = el.querySelector('#mzMrc');
     sz.value = S.mazeSize; mn.value = S.mazeMins; mr.value = S.mazeMrc;
+    const vw = el.querySelector('#mzView'); vw.value = S.mazeView; vw.onchange = () => { S.mazeView = vw.value; persist(); };
     sz.onchange = () => { S.mazeSize = sz.value; persist(); };
     mn.onchange = () => { S.mazeMins = +mn.value; persist(); };
     mr.onchange = () => { S.mazeMrc = mr.value; persist(); };
@@ -424,6 +483,7 @@ export default {
     T.mrcs.forEach(m => (m.stunUntil = performance.now() + 4000));
     fitBoard(ctx);
     ctx.broadcast(); // tells every iPad how much time is left
+    if (T.v3) { sendMap(ctx); T.snapAt = 0; }
     return new Promise(resolve => {
       const iv = setInterval(() => {
         const now = performance.now();
@@ -444,6 +504,7 @@ export default {
         }
         for (const m of T.mrcs) mrcStep(ctx, m, now);
         checkCatch(ctx, now);
+        if (T.v3 && now - T.snapAt >= 1000) { T.snapAt = now; sendSnap(ctx); }
       }, 60);
       G.timers.push(iv);
     });
@@ -454,11 +515,14 @@ export default {
     const p = ctx.G.players.get(m.id); if (!p) return;
     ensure(ctx, p);
     if (m.t === 'dir') { p.m.dir = DIRS[m.d] ? m.d : null; p.m.dirAt = performance.now(); }
+    else if (m.t === 'mzneed') { if (ctx.G.extra.v3) sendMap(ctx); }
+    else if (m.t === 'mpos') walkTo(ctx, p, m.x, m.y);
+    else if (m.t === 'mgate') bumpGate(ctx, p, m.g);
     else if (m.t === 'mans') answer(ctx, p, m.k, m.c);
   },
 
   renderPlayers(ctx) { if (ctx.G.phase === 'play' || ctx.G.phase === 'intro') { fitBoard(ctx); if (ctx.heroEls.size !== ctx.players().length) drawBoard(ctx); renderBoard(ctx); } },
-  addPlayer(ctx, p) { p.m = {}; p.asked = 0; ensure(ctx, p); drawBoard(ctx); renderBoard(ctx); },
+  addPlayer(ctx, p) { p.m = {}; p.asked = 0; ensure(ctx, p); drawBoard(ctx); renderBoard(ctx); if (ctx.G.extra.v3 && ctx.G.phase === 'play') sendMap(ctx); },
   // A student who reloads gets their open question again.
   rejoin(ctx, p) {
     const b = p.m && p.m.busy; if (!b) return;
@@ -466,7 +530,7 @@ export default {
     ctx.send({ t: 'mq', to: p.id, k: b.token, kind: b.kind, q: { prompt: q.prompt, choices: q.choices } });
   },
 
-  publicState(ctx) { const T = ctx.G.extra; return T && T.endAt ? { left: Math.max(0, T.endAt - performance.now()) } : {}; },
+  publicState(ctx) { const T = ctx.G.extra; return { ...(T && T.endAt ? { left: Math.max(0, T.endAt - performance.now()) } : {}), ...((T ? T.v3 : ctx.S.mazeView === '3d') ? { v3: 1 } : {}) }; },
   tag(ctx, p) { return p.m && p.m.hearts !== undefined ? '♥'.repeat(p.m.hearts) + '♡'.repeat(HEARTS - p.m.hearts) + (p.m.bolts ? ' ⚡' + p.m.bolts : '') : ''; },
   hud(ctx) { const T = ctx.G.extra; return T && T.finished !== undefined ? `${T.finished} escaped` : ''; },
 

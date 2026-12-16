@@ -9,6 +9,8 @@ import { createTerPad } from './terpad.js';
 import { gameArt } from './gameart.js';
 import { createKartPad } from './kartpad.js';
 import { createRunnerPad } from './runnerpad.js';
+import { createMazePad } from './mazepad.js';
+import { BOSSES, bossSVG } from './boss.js';
 import { noTapZoom } from './nozoom.js';
 import { avatarSVG, normalizeAvatar, restrictAvatar, randomAvatar, SKINS, COLORS, HATS, FACES, CLASSES, STYLES } from './avatar.js';
 
@@ -240,6 +242,8 @@ function onMsg(m) {
     } else {
       joined = false; $('#joinErr').textContent = m.reason || 'Could not join.'; show('s-join');
     }
+  } else if (m.t === 'mzmap' || m.t === 'mzs' || m.t === 'mzfix') {
+    if (joined) mazePad().onMsg(m);
   } else if (m.t === 'rq' || m.t === 'rs') {
     if (joined) runnerPad().onMsg(m);
   } else if (m.t === 'kr' || m.t === 'ks' || m.t === 'kmsg') {
@@ -325,6 +329,7 @@ function render(s) {
   $('#waitBook').hidden = !(s.phase === 'lobby' && s.book);
   if (s.phase !== 'play' && kart && s.phase !== 'intro') kart.stop();
   if (s.phase !== 'play' && runnerP && s.phase !== 'intro') runnerP.stop();
+  if (s.phase !== 'play' && mazeP) mazeP.stop();
   if (s.phase === 'intro' && s.mode === 'kart') { renderKart(s); return; }
   if (s.phase === 'intro' && s.mode === 'runner') { renderRunner(s); return; }
   if (s.phase === 'lobby' || s.phase === 'intro') {
@@ -606,6 +611,16 @@ function renderEnd(s) {
 }
 
 // ---------------- Mr. C's Maze: arrow pad + personal questions ----------------
+// 3D view (the teacher's choice): each iPad walks inside the maze (js/mazepad.js).
+let mazeP = null, v3 = false;
+function mazePad() {
+  if (!mazeP) {
+    const mrc = Math.max(0, BOSSES.findIndex(b => b.custom === 'mrc'));
+    mazeP = createMazePad({ root: $('#mz3d'), getCode: () => code, pid, avatarSVG, mrcSVG: bossSVG(mrc), toHost });
+    if (new URLSearchParams(location.search).has('debug')) window.__maze = mazeP.debug;
+  }
+  return mazeP;
+}
 let mzToken = null, mzDir = null, mzRefresh = null, mzDone = false, mzEnd = 0, mzClock = null;
 function renderMaze(s) {
   const [score, , , tag] = myStats(s);
@@ -616,7 +631,11 @@ function renderMaze(s) {
     shownKey = 'play';
     mzDone = false; mzToken = null;
     $('#mzHero').innerHTML = avatarSVG(profile.av);
-    $('#mzQ').hidden = true; $('#dpad').hidden = false;
+    $('#mzQ').hidden = true;
+    v3 = s.mode === 'maze' && !!s.v3;
+    $('#dpad').hidden = v3; $('#mz3d').hidden = !v3;
+    $('#s-maze').classList.toggle('v3-mode', v3);
+    if (v3) { mazePad().reset(); mazePad().start(); }
     $('#mzMsg').className = 'card mz-msg';
     const pads = TEAM_MODES.includes(s.mode) && s.pads;
     $('#s-maze').classList.toggle('ter-mode', !!pads);
@@ -628,6 +647,7 @@ function renderMaze(s) {
       ? `You’re on ${tag ? 'the ' + tag : 'a team'}! Sneak onto the other side, grab their ⚑ flag and run it back to your side. Tagged on their side? Answer right or go to jail!`
       : s.mode === 'territory'
       ? `You’re on ${tag ? 'the ' + tag : 'a team'}! Walk with the arrows to paint the ${pads ? 'map. Your hero is the one marked YOU.' : 'arena.'} Bump into an enemy to duel: answer first to win!`
+      : v3 ? 'You’re inside the maze! ▲ walks, ↶ ↷ turn. Follow the 🏆 arrow to the exit and watch out for Mr. C!'
       : 'Use the arrows to move your hero through the maze. Watch the big screen!';
     show('s-maze');
     clearInterval(mzClock);
@@ -674,6 +694,7 @@ function mazeMsg(m) {
     setDir(null);
     mzToken = m.k;
     $('#dpad').hidden = true;
+    if (v3) { $('#mz3d').hidden = true; mazePad().setFrozen(true); }
     $('#mzQ').hidden = false;
     $('#mzKind').textContent = m.kind === 'zap' ? '⚡ ZAP MR. C! Answer right to knock him out!' : m.kind === 'fight' ? '⚔ MR. C ATTACKS! Answer to fight back!'
       : m.kind === 'duel' ? `🗡️ DUEL vs ${m.vs || 'an enemy'}! Answer right FIRST to win!` : m.kind === 'ink' ? '🖌 OUT OF INK: answer to refill' : m.kind === 'tag' ? `🚨 TAGGED by ${m.vs || 'a guard'}! Answer right or go to jail!` : m.kind === 'jail' ? `⛓ IN JAIL: answer 3 right to escape (${m.vs || '0/3'})` : m.kind === 'brew' ? '🧪 WEEDS! Answer right to brew a bloom potion' : '🔒 LOCKED GATE: answer to open it';
@@ -691,7 +712,8 @@ function mazeMsg(m) {
     $('#mzMsg').textContent = m.line;
     $('#mzHearts').textContent = m.tag !== undefined ? m.tag : '♥'.repeat(m.hp || 0) + '♡'.repeat(Math.max(0, 3 - (m.hp || 0))) + (m.bolts ? ' ⚡' + m.bolts : '');
     $('#mzScore').textContent = `${fmt(m.score || 0)} pts`;
-    if (m.done) { mzDone = true; $('#dpad').hidden = true; setDir(null); }
+    if (v3) { mazePad().onRes(m); mazePad().setFrozen(false); $('#mz3d').hidden = !!m.done; }
+    else if (m.done) { mzDone = true; $('#dpad').hidden = true; setDir(null); }
     else $('#dpad').hidden = false;
   }
 }
