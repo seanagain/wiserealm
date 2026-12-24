@@ -1100,3 +1100,22 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .dq-prize { font-family: var(--pixel); color: var(--gold); font-size: 1.2rem; }
 @keyframes dqPop { 0% { transform: scale(.3) rotate(-20deg); } 60% { transform: scale(1.25) rotate(8deg); } 100% { transform: scale(1); } }
 @media (max-width: 600px) { .dq-card { flex-direction: column; text-align: center; } .dq-week { justify-content: center; } }
+
+/* English skill practice (js/solo/skills.js) */
+.sk-stage { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 14px; }
+.sk-tools { justify-content: center; margin-top: 12px; gap: 8px; }
+.sk-hint { font-family: var(--pixel); letter-spacing: .15em; font-size: 1.3rem; margin-top: 12px; color: var(--gold); }
+.sk-hint .sk-ok { color: var(--good); } .sk-hint .sk-miss { color: var(--bad); text-decoration: underline; }
+.sk-type { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.sk-in { font: inherit; font-size: 1.4rem; padding: 12px 14px; width: min(420px, 100%); background: #0f0c22; color: var(--text); border: 3px solid var(--frame); text-align: center; }
+.sk-in:disabled { opacity: .7; }
+.sk-built { min-height: 62px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 10px; border: 3px dashed var(--line); }
+.sk-built.good { border: 3px solid var(--good); } .sk-built.bad { border: 3px solid var(--bad); }
+.sk-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.sk-tile { font: inherit; font-size: 1.25rem; min-width: 46px; padding: 10px 14px; background: var(--panel-2); color: var(--text); border: 3px solid var(--frame); box-shadow: 0 4px 0 var(--ink); cursor: pointer; }
+.sk-tile.placed { background: var(--c1); }
+.sk-tile.gone { visibility: hidden; }
+.sk-built.letters .sk-tile, .sk-tiles .sk-tile { text-transform: none; }
+.sk-gap { display: inline-block; min-width: 3em; padding: 0 8px; margin: 0 4px; border-bottom: 4px solid var(--gold); color: var(--gold); letter-spacing: .12em; }
+.sk-gap.good { color: var(--good); border-color: var(--good); } .sk-gap.bad { color: var(--bad); border-color: var(--bad); }
+.choice.picked { outline: 4px solid var(--gold); }

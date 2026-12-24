@@ -12,10 +12,11 @@ import match from './solo/match.js';
 import dungeon from './solo/dungeon.js';
 import hopper from './solo/hopper.js';
 import arcade3d from './solo/arcade3d.js';
+import skills from './solo/skills.js';
 
 noTapZoom(); // no zoom on fast taps on iPads
 
-const GAMES = [training, blaster, match, dungeon, hopper, ...arcade3d];
+const GAMES = [training, ...skills, blaster, match, dungeon, hopper, ...arcade3d];
 const norm = s => String(s ?? '').trim().toLowerCase();
 let data = null, prof = null, current = null, challenges = [], quest = null;
 
@@ -65,7 +66,7 @@ async function openSet(id) {
   $('#pickMastery').innerHTML = `<div class="flex" style="gap:18px">
     <span><b>${counts[3]}</b> ★★★ mastered</span><span><b>${counts[2]}</b> ★★☆</span><span><b>${counts[1]}</b> ★☆☆</span>
     <span><b>${counts[0]}</b> need work</span><span class="muted"><b>${unseen}</b> not tried yet</span></div>`;
-  $('#games').innerHTML = GAMES.map(g => `<div class="card game-card"><div class="gicon">${g.icon}</div><h3>${esc(g.name)}</h3>
+  $('#games').innerHTML = GAMES.filter(g => !g.fits || g.fits(set.items)).map(g => `<div class="card game-card"><div class="gicon">${g.icon}</div><h3>${esc(g.name)}</h3>
     <p class="muted">${esc(g.blurb)}</p><button class="btn primary" data-game="${g.id}">Play</button></div>`).join('');
   view('pick');
 }

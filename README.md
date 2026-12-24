@@ -142,6 +142,12 @@ their iPads while the game runs on the projector. Playing earns coins to spend i
   - **Memory Match:** flip cards to match words/questions with answers.
   - **Dungeon Crawl:** explore 3 floors; monsters are questions; final boss: Mr. C.
   - **Sky Hopper:** run and jump across floating islands; answer the question crate at each gap to build a bridge (a wrong answer costs one of 3 hearts).
+  - **English skills** (each only shows up for sets it fits):
+    - **Spelling Bee:** read the meaning, hear the word, type it (💡 shows a letter for fewer points).
+    - **Listen Up:** the question is read aloud and hidden; pick the answer. Questions not in English are shown, and the answers are read aloud instead.
+    - **Unscramble:** tap the words of a sentence answer (3+ words), or the letters of a word, into order.
+    - **Fill the Gap:** for questions written with a blank, like `I ___ to school every day.` (answer: walk); type the missing word.
+    - Reading aloud uses the device's own voice (speechSynthesis); nothing is recorded. There is no speaking practice, because browser speech recognition sends the student's voice to Apple or Google.
   - **Daily Quest:** once a day, 10 questions mixed from all the student's assigned sets. Spaced review picks the cards: missed ones first, then ★ cards after a day, ★★ after 3 days, ★★★ after a week, then new cards. Finishing opens a chest (+10 coins, +40 every 7th day in a row), on top of the normal practice coins (js/quest.js, `claim_daily_quest`).
   - **The 3D class games, alone:** Quiz Runner (2 min), Sky Glider (2 min), Treasure Sail (3 min, a new sea each time) and a Kart Time Trial (3 laps against the clock on a random track). Same views as in class; nothing is sent while playing, and answers are saved at the end like the other practice games (js/solo/arcade3d.js).
 - Weakest cards come up first. The database grades every answer, tracks each student's mastery per
@@ -405,6 +411,7 @@ js/village-art.js      medieval pixel art: cottages, the castle, trees, well...
 js/classes.js          teacher classes & progress dashboard
 js/charts.js           small progress charts
 js/practice.js         practice hub (practice.html)
+js/solo/skills.js      English skills: Spelling Bee, Listen Up, Unscramble, Fill the Gap
 js/quest.js            Daily Quest (spaced-review picking and the quest path)
 js/solo/arcade3d.js    the 3D class games (runner, glider, sail, kart time trial) for Practice at home
 js/challenge.js        Class Challenge boss card and big-screen view
