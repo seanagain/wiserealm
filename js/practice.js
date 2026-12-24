@@ -10,10 +10,11 @@ import blaster from './solo/blaster.js';
 import match from './solo/match.js';
 import dungeon from './solo/dungeon.js';
 import hopper from './solo/hopper.js';
+import arcade3d from './solo/arcade3d.js';
 
 noTapZoom(); // no zoom on fast taps on iPads
 
-const GAMES = [training, blaster, match, dungeon, hopper];
+const GAMES = [training, blaster, match, dungeon, hopper, ...arcade3d];
 const norm = s => String(s ?? '').trim().toLowerCase();
 let data = null, prof = null, current = null, challenges = [];
 
@@ -75,6 +76,7 @@ function makeCtx(game) {
   let pool = [];
   return {
     set, items, root: $('#game'), box, stars, order, esc, fmt,
+    onPad: new URLSearchParams(location.search).has('debug') ? pad => (window.__pad = pad.debug) : null,
     hero: prof ? avatarSVG(restrictAvatar(prof.avatar, prof.owned || [])) : '',
     next() { if (!pool.length) pool = order(); return pool.shift(); },
     question: i => ({ i, ...questionFor(items, i) }),

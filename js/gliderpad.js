@@ -214,7 +214,9 @@ export function createGliderPad({ root, getCode, pid, avatarSVG, toHost, choiceS
     onMsg(m) {
       if (m.t === 'gq' && Array.isArray(m.qs)) {
         if (m.v === ver) return;
-        ver = m.v; qs = m.qs.filter(q => Array.isArray(q) && Array.isArray(q[1]) && q[1].length >= 2); order = [];
+        ver = m.v; qs = m.qs.filter(q => Array.isArray(q) && Array.isArray(q[1]) && q[1].length >= 2);
+        // optional order to ask in (Practice at home sends the weakest cards first)
+        order = Array.isArray(m.seq) ? m.seq.filter(i => Number.isInteger(i) && i >= 0 && i < qs.length).reverse() : [];
         if (racing && qi < 0) nextQuestion();
       } else if (m.t === 'gs' && Array.isArray(m.top)) {
         const tag = heroTag(getCode(), pid), i = m.top.findIndex(e => e[0] === tag);

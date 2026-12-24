@@ -142,6 +142,7 @@ their iPads while the game runs on the projector. Playing earns coins to spend i
   - **Memory Match:** flip cards to match words/questions with answers.
   - **Dungeon Crawl:** explore 3 floors; monsters are questions; final boss: Mr. C.
   - **Sky Hopper:** run and jump across floating islands; answer the question crate at each gap to build a bridge (a wrong answer costs one of 3 hearts).
+  - **The 3D class games, alone:** Quiz Runner (2 min), Sky Glider (2 min), Treasure Sail (3 min, a new sea each time) and a Kart Time Trial (3 laps against the clock on a random track). Same views as in class; nothing is sent while playing, and answers are saved at the end like the other practice games (js/solo/arcade3d.js).
 - Weakest cards come up first. The database grades every answer, tracks each student's mastery per
   card, keeps a daily practice streak, and pays at most **50 practice coins per day** (nothing for
   impossibly fast answering).
@@ -403,6 +404,7 @@ js/village-art.js      medieval pixel art: cottages, the castle, trees, well...
 js/classes.js          teacher classes & progress dashboard
 js/charts.js           small progress charts
 js/practice.js         practice hub (practice.html)
+js/solo/arcade3d.js    the 3D class games (runner, glider, sail, kart time trial) for Practice at home
 js/challenge.js        Class Challenge boss card and big-screen view
 js/solo/*.js           the five single-player study games
 js/nozoom.js           stops iPad Safari zooming in on fast taps (game pages)

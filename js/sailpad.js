@@ -236,7 +236,9 @@ export function createSailPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     onMsg(m) {
       if (m.t === 'sq' && Array.isArray(m.qs)) {
         if (m.v === ver) return;
-        ver = m.v; qs = m.qs.filter(q => Array.isArray(q) && Array.isArray(q[1]) && q[1].length >= 2); order = [];
+        ver = m.v; qs = m.qs.filter(q => Array.isArray(q) && Array.isArray(q[1]) && q[1].length >= 2);
+        // optional order to ask in (Practice at home sends the weakest cards first)
+        order = Array.isArray(m.seq) ? m.seq.filter(i => Number.isInteger(i) && i >= 0 && i < qs.length).reverse() : [];
       } else if (m.t === 'ss' && Array.isArray(m.p)) {
         const tag = heroTag(getCode(), pid), byTag = new Map(others.map(o => [o.tag, o]));
         const mine = m.p.findIndex(e => e[0] === tag);

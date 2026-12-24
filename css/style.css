@@ -1072,3 +1072,8 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .sl-view .kp-left { left: 12px; } .sl-view .kp-right { left: calc(24px + clamp(70px, 16vw, 130px)); }
 .sl-view .sl-anchor { right: 12px; }
 .sl-view .kp-btn.held { background: var(--gold); color: var(--ink); }
+
+/* Practice at home: the 3D class games */
+.solo3d { width: 100%; max-width: min(1100px, calc((100dvh - 56px) * 1.6)); margin: 0 auto; }
+.solo3d-top { margin-bottom: 6px; }
+.game-card .tag3d { display: inline-block; font-size: .7rem; font-family: var(--pixel); color: var(--ink); background: var(--gold); padding: 1px 5px; margin-left: 6px; vertical-align: middle; }
