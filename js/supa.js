@@ -143,6 +143,9 @@ const online = {
     return this.rpc('start_challenge', { p_class: cls, p_set: set || null, p_title: title, p_goal: goal, p_days: days, p_boss: boss });
   },
   stopChallenge(id) { return this.rpc('stop_challenge', { p_id: id }); },
+  // Daily Quest
+  questStatus() { return this.rpc('quest_status', { p_tz: TZ }); },
+  claimDailyQuest() { return this.rpc('claim_daily_quest', { p_tz: TZ }); },
   rewardChallenge(id, coins) { return this.rpc('reward_challenge', { p_id: id, p_coins: coins }); },
 };
 
@@ -313,6 +316,8 @@ function demoPractice() {
   const key = p => String(p || '').trim().toLowerCase();
   const day = t => new Date(t).toLocaleDateString('en-CA');
   const streak = d => { const days = new Set(d.psessions.map(s => day(s.played_at))); let t = new Date(); if (!days.has(day(t))) t.setDate(t.getDate() - 1); let n = 0; while (days.has(day(t))) { n++; t.setDate(t.getDate() - 1); } return n; };
+  // fromYesterday: count the run of days that ends yesterday (used when claiming today)
+  const questStreak = (d, fromYesterday) => { const days = new Set(d.quests || []); const t = new Date(); if (fromYesterday || !days.has(day(t))) t.setDate(t.getDate() - 1); let n = 0; while (days.has(day(t))) { n++; t.setDate(t.getDate() - 1); } return n; };
   const todayCoins = d => d.psessions.filter(s => day(s.played_at) === day(Date.now())).reduce((a, s) => a + s.coins, 0);
   return {
     async assignSet(cls, set, on) {
@@ -362,6 +367,18 @@ function demoPractice() {
       put(d);
       if (earn) { const p = demoProfile(); p.coins += earn; save(DEMO_KEY, p); }
       return { correct: right, answered: n, coins: earn, today_coins: today + earn, cap: 50, streak: streak(d) };
+    },
+    // Daily Quest, mirroring quest_status / claim_daily_quest
+    async questStatus() { const d = db(); return { done: (d.quests || []).includes(day(Date.now())), streak: questStreak(d) }; },
+    async claimDailyQuest() {
+      const d = db(), today = day(Date.now()); d.quests = d.quests || [];
+      if (d.quests.includes(today)) return { coins: 0, already: true, streak: questStreak(d) };
+      const n = d.psessions.filter(s => s.game === 'quest' && day(s.played_at) === today && s.answered <= s.duration_s * 2).reduce((a, s) => a + s.answered, 0);
+      if (n < 8) throw new Error('Finish today’s quest first');
+      const s = questStreak(d, true) + 1, earn = 10 + (s % 7 === 0 ? 30 : 0);
+      d.quests.push(today); put(d);
+      const p = demoProfile(); p.coins += earn; save(DEMO_KEY, p);
+      return { coins: earn, already: false, streak: s };
     },
     ...demoChallenges(db, put, cloudSet),
   };

@@ -1413,6 +1413,59 @@ revoke all on function public.check_student_name(uuid, text) from public, anon, 
 revoke all on function public.my_name_filter(), public.set_name_filter(boolean, text[]) from public, anon;
 grant execute on function public.my_name_filter(), public.set_name_filter(boolean, text[]) to authenticated;
 
+-- ================= Daily Quest =================
+-- Once a day, a student plays 10 questions mixed from all their assigned sets (practice.js picks
+-- the cards that are due for review). The answers are saved with save_practice (game 'quest');
+-- claim_daily_quest then pays a small bonus once a day, outside the 50-coin practice cap.
+create table if not exists public.daily_quests (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  coins integer not null default 0,
+  claimed_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+alter table public.daily_quests enable row level security;
+
+create or replace function public.quest_streak(p_user uuid, p_day date) returns integer
+language plpgsql stable security definer set search_path = public as $$
+declare d date := p_day; n int := 0;
+begin
+  if not exists (select 1 from public.daily_quests where user_id = p_user and day = d) then d := d - 1; end if;
+  while exists (select 1 from public.daily_quests where user_id = p_user and day = d) loop n := n + 1; d := d - 1; end loop;
+  return n;
+end $$;
+
+create or replace function public.quest_status(p_tz text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); d date := (now() at time zone public.safe_tz(p_tz))::date;
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  return jsonb_build_object('done', exists (select 1 from public.daily_quests where user_id = me and day = d),
+    'streak', public.quest_streak(me, d));
+end $$;
+
+create or replace function public.claim_daily_quest(p_tz text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); tz text := public.safe_tz(p_tz); d date := (now() at time zone tz)::date; n int; s int; earn int;
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  if exists (select 1 from public.daily_quests where user_id = me and day = d) then
+    return jsonb_build_object('coins', 0, 'already', true, 'streak', public.quest_streak(me, d));
+  end if;
+  select coalesce(sum(answered), 0) into n from public.practice_sessions
+    where user_id = me and game = 'quest' and (played_at at time zone tz)::date = d and answered <= duration_s * 2;
+  if n < 8 then raise exception 'Finish today''s quest first'; end if;
+  s := public.quest_streak(me, d - 1) + 1;
+  earn := 10 + case when s % 7 = 0 then 30 else 0 end;
+  insert into public.daily_quests (user_id, day, coins) values (me, d, earn);
+  update public.profiles set coins = coins + earn where id = me;
+  insert into public.coin_log (user_id, amount, reason) values (me, earn, 'Daily Quest');
+  return jsonb_build_object('coins', earn, 'already', false, 'streak', s);
+end $$;
+
+revoke all on function public.quest_streak(uuid, date), public.quest_status(text), public.claim_daily_quest(text) from public, anon;
+grant execute on function public.quest_status(text), public.claim_daily_quest(text) to authenticated;
+
 -- ---------- Shop catalog (generated from js/items.js and js/furniture.js by tools/gen-shop-sql.mjs) ----------
 -- BEGIN SHOP ITEMS
 insert into public.shop_items (id, slot, name, price, milestone) values

@@ -5,6 +5,7 @@ import { accounts } from './supa.js';
 import { questionFor } from './sets.js';
 import { avatarSVG, restrictAvatar } from './avatar.js';
 import { challengeCard, animateBars, hpLeft } from './challenge.js';
+import { pickQuest, runQuest, QUEST_LEN } from './quest.js';
 import training from './solo/training.js';
 import blaster from './solo/blaster.js';
 import match from './solo/match.js';
@@ -16,7 +17,7 @@ noTapZoom(); // no zoom on fast taps on iPads
 
 const GAMES = [training, blaster, match, dungeon, hopper, ...arcade3d];
 const norm = s => String(s ?? '').trim().toLowerCase();
-let data = null, prof = null, current = null, challenges = [];
+let data = null, prof = null, current = null, challenges = [], quest = null;
 
 function view(id) { ['gate', 'hub', 'pick', 'game', 'result'].forEach(v => ($('#' + v).hidden = v !== id)); window.scrollTo(0, 0); }
 
@@ -34,6 +35,13 @@ const challengeFor = set => challenges.find(ch => ch.active && (ch.set_ids || []
 
 function renderHub() {
   renderTop();
+  $('#dqCard').innerHTML = data.sets.length ? `<div class="card dq-card${quest && quest.done ? ' done' : ''}">
+      <div class="dq-icon">${quest && quest.done ? '✅' : '📜'}</div>
+      <div class="dq-body"><h3>Daily Quest</h3>
+        <div class="muted">${quest && quest.done ? 'Done for today! Come back tomorrow for a new quest.' : `${QUEST_LEN} questions mixed from all your sets, with the cards you need to review first. Finish it for a 🎁 bonus!`}</div>
+        <div class="dq-week">${weekDots()}</div></div>
+      <button class="btn ${quest && quest.done ? '' : 'primary big'}" id="dqGo">${quest && quest.done ? 'Play again' : 'Start ▶'}</button></div>` : '';
+  if ($('#dqGo')) $('#dqGo').onclick = startQuest;
   $('#chBanner').innerHTML = challenges.map(ch => challengeCard(ch)).join('');
   animateBars($('#chBanner'));
   $('#sets').innerHTML = data.sets.length ? data.sets.map(s => {
@@ -124,6 +132,47 @@ function showResult(game, headline, score, res, n) {
   }).catch(() => {});
 }
 
+// 7 dots: this week's quest days. Every 7th day in a row opens a big chest.
+function weekDots() {
+  const s = quest ? quest.streak : 0, lit = s ? ((s - 1) % 7) + 1 : 0;
+  const dots = Array.from({ length: 7 }, (_, n) => `<span class="dq-dot${n < lit ? ' on' : ''}">${n === 6 ? '🎁' : ''}</span>`).join('');
+  return `${dots} <span class="muted">${s ? `🔥 ${s} day${s === 1 ? '' : 's'} in a row` : 'Start a quest streak!'}</span>`;
+}
+
+async function startQuest() {
+  $('#game').innerHTML = '<div class="spinner" style="margin:30px auto"></div>';
+  view('game');
+  const cards = {};
+  await Promise.all(data.sets.map(async s => { cards[s.id] = await accounts.myCards(s.id).catch(() => []); }));
+  const picks = pickQuest(data.sets, cards);
+  runQuest({ root: $('#game'), picks, esc, hero: prof ? avatarSVG(restrictAvatar(prof.avatar, prof.owned || [])) : '', onDone: finishQuest });
+}
+
+async function finishQuest({ log, right, stopped, seconds }) {
+  $('#result').innerHTML = '<div class="spinner" style="margin:30px auto"></div>';
+  view('result');
+  let err = '', claim = null;
+  // save per set (each set is graded on its own); split the time between them
+  const bySet = new Map();
+  for (const e of log) { if (!bySet.has(e.set)) bySet.set(e.set, []); bySet.get(e.set).push({ q: e.q, a: e.a }); }
+  for (const [id, ans] of bySet) {
+    try { await accounts.savePractice(id, 'quest', ans, ans.length * 10, Math.max(1, Math.round(seconds * ans.length / log.length))); }
+    catch (e) { err = e.message; }
+  }
+  if (!stopped && !err && log.length >= QUEST_LEN) { try { claim = await accounts.claimDailyQuest(); } catch (e) { err = e.message; } }
+  const big = claim && claim.coins > 10;
+  $('#result').innerHTML = `<h1 style="margin-top:0">${stopped ? 'Quest paused' : '📜 Quest complete!'}</h1>
+    <p>You got <b>${right}</b> of <b>${log.length}</b> right.${stopped ? ' Your answers were saved, but finish all 10 to open the chest.' : ''}</p>
+    ${claim ? `<div class="dq-open${big ? ' big' : ''}"><div class="dq-box">${big ? '👑' : '🎁'}</div>
+      ${claim.already ? '<p class="muted">You already opened today’s chest. Nice extra practice!</p>'
+        : `<p class="dq-prize">+${claim.coins} 🪙${big ? ' 7-day streak bonus!' : ''}</p>`}
+      <p>🔥 Quest streak: <b>${claim.streak}</b> day${claim.streak === 1 ? '' : 's'}</p></div>` : ''}
+    ${err ? `<p style="color:var(--bad)">Couldn’t save: ${esc(err)}</p>` : ''}
+    <div class="flex" style="justify-content:center"><button class="btn primary big" id="toHub">Back to practice</button></div>`;
+  $('#toHub').onclick = async () => { await reload(); renderHub(); };
+  reload().then(renderTop).catch(() => {});
+}
+
 function startGame(id) {
   const game = GAMES.find(g => g.id === id);
   $('#game').innerHTML = '';
@@ -132,8 +181,8 @@ function startGame(id) {
 }
 
 async function reload() {
-  const [d, ch] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => [])]);
-  data = d; challenges = ch || []; return data;
+  const [d, ch, qs] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null)]);
+  data = d; challenges = ch || []; quest = qs; return data;
 }
 
 $('#sets').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) openSet(b.dataset.set); });
