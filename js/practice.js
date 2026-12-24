@@ -6,6 +6,7 @@ import { questionFor } from './sets.js';
 import { avatarSVG, restrictAvatar } from './avatar.js';
 import { challengeCard, animateBars, hpLeft } from './challenge.js';
 import { pickQuest, runQuest, QUEST_LEN } from './quest.js';
+import { TRACKS, weekTrack } from './karttrack.js';
 import training from './solo/training.js';
 import blaster from './solo/blaster.js';
 import match from './solo/match.js';
@@ -18,7 +19,7 @@ noTapZoom(); // no zoom on fast taps on iPads
 
 const GAMES = [training, ...skills, blaster, match, dungeon, hopper, ...arcade3d];
 const norm = s => String(s ?? '').trim().toLowerCase();
-let data = null, prof = null, current = null, challenges = [], quest = null, homework = [];
+let data = null, prof = null, current = null, challenges = [], quest = null, homework = [], league = [];
 
 function view(id) { ['gate', 'hub', 'pick', 'game', 'result'].forEach(v => ($('#' + v).hidden = v !== id)); window.scrollTo(0, 0); }
 
@@ -33,6 +34,24 @@ function renderTop() {
 
 // Class Challenges count right answers on their set, or on any set assigned to their class.
 const challengeFor = set => challenges.find(ch => ch.active && (ch.set_ids || []).includes(set.id));
+
+// ---------- Weekly League ----------
+const MEDAL = ['🥇', '🥈', '🥉'];
+const kclock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
+function renderLeague() {
+  const now = new Date(), daysLeft = 7 - ((now.getDay() + 6) % 7), track = TRACKS[weekTrack()];
+  $('#league').innerHTML = league.filter(l => data.sets.length).map(l => `<div class="card lg-card">
+    <div class="flex" style="justify-content:space-between"><h3>🏅 Weekly League · ${esc(l.class_name)}</h3><span class="muted">${daysLeft === 1 ? 'Ends tonight' : `${daysLeft} days left`} · new week every Monday</span></div>
+    <div class="lg-cols"><div>
+      <div class="muted" style="margin-bottom:6px">Right answers in practice this week</div>
+      ${l.top.length ? `<ol class="lg-list">${l.top.map(r => `<li class="${r.me ? 'me' : ''}"><span class="lg-rank">${MEDAL[r.rank - 1] || '#' + r.rank}</span><span class="lg-name">${esc(r.name)}${r.me ? ' (you)' : ''}</span><b>${fmt(r.n)}</b></li>`).join('')}</ol>` : '<p class="muted">Nobody has practiced yet this week. Be the first!</p>'}
+      ${l.me_n && !l.top.some(r => r.me) ? `<p class="lg-you">You: <b>#${l.me_rank}</b> of ${l.players} with <b>${fmt(l.me_n)}</b> right answers</p>` : ''}
+      ${l.last_top.length ? `<p class="muted" style="font-size:.85rem">Last week’s top: ${l.last_top.map((n, i) => `${MEDAL[i]} ${esc(n)}`).join('  ')}</p>` : ''}
+    </div><div>
+      <div class="muted" style="margin-bottom:6px">🏎 Fastest on ${esc(track.name)} this week</div>
+      ${l.kart.length ? `<ol class="lg-list">${l.kart.map((r, i) => `<li class="${r.me ? 'me' : ''}"><span class="lg-rank">${MEDAL[i]}</span><span class="lg-name">${esc(r.name)}${r.me ? ' (you)' : ''}</span><b>${kclock(r.ms)}</b></li>`).join('')}</ol>` : '<p class="muted">No times yet. Play the Kart Time Trial in any set!</p>'}
+    </div></div></div>`).join('');
+}
 
 // ---------- Homework ----------
 const goalText = h => (h.kind === 'games' ? `Play ${h.target} practice game${h.target === 1 ? '' : 's'}` : h.kind === 'right' ? `Get ${h.target} right answers` : `Master ${h.target}% of the cards ★★★`);
@@ -69,6 +88,7 @@ function renderHub() {
   if ($('#dqGo')) $('#dqGo').onclick = startQuest;
   $('#chBanner').innerHTML = challenges.map(ch => challengeCard(ch)).join('');
   animateBars($('#chBanner'));
+  renderLeague();
   $('#sets').innerHTML = data.sets.length ? data.sets.map(s => {
     const pct = s.cards ? Math.round((100 * s.mastered) / s.cards) : 0;
     return `<div class="card set-card"><h3>${esc(s.title)}</h3><div class="muted">${esc(s.class_name)} · ${s.cards} cards</div>
@@ -110,6 +130,7 @@ function makeCtx(game) {
   return {
     set, items, root: $('#game'), box, stars, order, esc, fmt,
     onPad: new URLSearchParams(location.search).has('debug') ? pad => (window.__pad = pad.debug) : null,
+    kartGhosts: track => accounts.kartGhosts(track).catch(() => []),
     hero: prof ? avatarSVG(restrictAvatar(prof.avatar, prof.owned || [])) : '',
     next() { if (!pool.length) pool = order(); return pool.shift(); },
     question: i => ({ i, ...questionFor(items, i) }),
@@ -128,6 +149,8 @@ function makeCtx(game) {
       view('result');
       let res = null;
       if (log.length) { try { res = await accounts.savePractice(set.id, game.id, log, Math.round(score), dur); } catch (e) { res = { error: e.message }; } }
+      // Kart Time Trial: save the run as a ghost (only kept if it's your best this week)
+      if (this.kartRun && res && !res.error) { try { res.kart = await accounts.saveKartRun(this.kartRun.track, this.kartRun.ms, this.kartRun.path); } catch (e) { console.warn(e); } }
       showResult(game, headline, score, res, log.length);
     },
     quit() { openSet(set.id); },
@@ -147,6 +170,7 @@ function showResult(game, headline, score, res, n) {
     ${res && !res.error && res.today_coins >= res.cap ? '<p class="muted">You’ve hit today’s practice coin limit. Practicing still builds your stars! ⭐</p>' : ''}
     ${!n ? '<p class="muted">No answers this time, so nothing was saved.</p>' : ''}
     ${res && !res.error && res.homework_done && res.homework_done.length ? `<p class="hw-hit">📋 Homework done: ${res.homework_done.map(t => `<b>${esc(t)}</b>`).join(', ')} ✓</p>` : ''}
+    ${res && res.kart && res.kart.improved ? `<p class="hw-hit">👻 New best this week! Your ghost is saved${res.kart.old ? ` (${((res.kart.old - res.kart.best) / 1000).toFixed(1)} s faster than before)` : ''}.</p>` : ''}
     <div id="chResult"></div>
     <div class="flex" style="justify-content:center"><button class="btn primary big" id="again">Play again</button><button class="btn big" id="toSet">Choose another game</button></div>`;
   $('#again').onclick = () => startGame(game.id);
@@ -207,8 +231,9 @@ function startGame(id) {
 }
 
 async function reload() {
-  const [d, ch, qs, hw] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null), accounts.myHomework().catch(() => [])]);
-  data = d; challenges = ch || []; quest = qs; homework = hw || []; return data;
+  const [d, ch, qs, hw, lg] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null), accounts.myHomework().catch(() => []),
+    accounts.weeklyLeague(weekTrack()).catch(() => [])]);
+  data = d; challenges = ch || []; quest = qs; homework = hw || []; league = lg || []; return data;
 }
 
 $('#hwBoard').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) openSet(b.dataset.set); });

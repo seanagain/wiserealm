@@ -1538,6 +1538,111 @@ revoke all on function public.homework_progress(bigint, uuid), public.homework_c
 grant execute on function public.add_homework(uuid, text, text, text, integer, timestamptz), public.delete_homework(bigint),
   public.class_homework(uuid), public.my_homework() to authenticated;
 
+-- ================= Weekly League & Kart ghosts =================
+-- Weekly League: per class, right answers in Practice at home this week (Monday to Sunday, the
+-- student's time zone), counted only on sets assigned to that class. Shows the top 10 and your
+-- own place (game names only). Nothing to reset: each week is counted fresh.
+-- Kart ghosts: your best Kart Time Trial run on each track each week is saved (positions about
+-- once a second), so you and your classmates can race it as a see-through ghost kart.
+create table if not exists public.kart_runs (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  week date not null,
+  track text not null check (track in ('meadow', 'snow', 'desert', 'castle')),
+  ms integer not null check (ms between 15000 and 600000),
+  path jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, week, track)
+);
+alter table public.kart_runs enable row level security;
+
+create or replace function public.week_start(p_tz text) returns date
+language sql stable set search_path = public as $$
+  select date_trunc('week', now() at time zone public.safe_tz(p_tz))::date;
+$$;
+
+-- p_path: [[ms since start, x, y, angle], ...] in order. Checked for speed so a made-up run can't be saved.
+create or replace function public.save_kart_run(p_track text, p_ms integer, p_path jsonb, p_tz text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); wk date := public.week_start(p_tz); old int; pt jsonb; prev jsonb; n int; d float; dt float;
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  if p_track not in ('meadow', 'snow', 'desert', 'castle') then raise exception 'Unknown track'; end if;
+  if p_ms is null or p_ms < 15000 or p_ms > 600000 then raise exception 'That time doesn''t look right'; end if;
+  if jsonb_typeof(p_path) <> 'array' then raise exception 'Bad path'; end if;
+  n := jsonb_array_length(p_path);
+  if n < 10 or n > 1500 or length(p_path::text) > 60000 then raise exception 'Bad path'; end if;
+  -- only right after a Kart Time Trial in Practice (so questions were answered on the way)
+  if not exists (select 1 from public.practice_sessions where user_id = me and game = 'kart' and played_at > now() - interval '15 minutes') then
+    raise exception 'Play the Kart Time Trial in Practice first';
+  end if;
+  for pt in select * from jsonb_array_elements(p_path) loop
+    if jsonb_typeof(pt) <> 'array' or jsonb_array_length(pt) <> 4 then raise exception 'Bad path'; end if;
+    if (pt ->> 1)::float < 0 or (pt ->> 1)::float > 1024 or (pt ->> 2)::float < 0 or (pt ->> 2)::float > 1024 then raise exception 'Bad path'; end if;
+    if prev is not null then
+      dt := ((pt ->> 0)::float - (prev ->> 0)::float) / 1000;
+      if dt < 0 then raise exception 'Bad path'; end if;
+      d := sqrt(power((pt ->> 1)::float - (prev ->> 1)::float, 2) + power((pt ->> 2)::float - (prev ->> 2)::float, 2));
+      if d > 210 * dt * 1.6 + 40 then raise exception 'Bad path'; end if;
+    end if;
+    prev := pt;
+  end loop;
+  if (prev ->> 0)::float > p_ms + 3000 then raise exception 'Bad path'; end if;
+  select ms into old from public.kart_runs where user_id = me and week = wk and track = p_track;
+  if old is not null and old <= p_ms then return jsonb_build_object('best', old, 'improved', false); end if;
+  insert into public.kart_runs (user_id, week, track, ms, path) values (me, wk, p_track, p_ms, p_path)
+    on conflict (user_id, week, track) do update set ms = excluded.ms, path = excluded.path, created_at = now();
+  return jsonb_build_object('best', p_ms, 'improved', true, 'old', old);
+end $$;
+
+-- Ghosts to race this week on a track: the 5 fastest classmates (anyone in one of my classes) and my own best.
+create or replace function public.kart_ghosts(p_track text, p_tz text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); wk date := public.week_start(p_tz);
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('name', p.display_name, 'avatar', p.avatar, 'ms', r.ms, 'path', r.path, 'me', r.user_id = me) order by r.ms)
+    from public.kart_runs r join public.profiles p on p.id = r.user_id
+    where r.week = wk and r.track = p_track and (r.user_id = me or r.user_id in (
+      select r2.user_id from public.kart_runs r2 where r2.week = wk and r2.track = p_track and r2.user_id in (
+        select m2.user_id from public.class_members m1 join public.class_members m2 on m2.class_id = m1.class_id
+        join public.classes c on c.id = m1.class_id and not c.archived where m1.user_id = me)
+      order by r2.ms limit 5))), '[]'::jsonb);
+end $$;
+
+-- Weekly League for each of my classes.
+create or replace function public.weekly_league(p_tz text, p_track text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); tz text := public.safe_tz(p_tz); wk date := public.week_start(p_tz); res jsonb := '[]'::jsonb; c record; board jsonb; last jsonb; kart jsonb;
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  for c in select cl.id, cl.name from public.class_members m join public.classes cl on cl.id = m.class_id and not cl.archived where m.user_id = me order by cl.name loop
+    with scores as (
+      select mm.user_id, coalesce(sum(s.correct), 0)::int n from public.class_members mm
+      left join public.practice_sessions s on s.user_id = mm.user_id and s.answered <= s.duration_s * 2
+        and (s.played_at at time zone tz)::date >= wk and s.set_id in (select set_id from public.class_sets where class_id = c.id)
+      where mm.class_id = c.id group by mm.user_id),
+    ranked as (select sc.*, p.display_name, rank() over (order by sc.n desc) rk from scores sc join public.profiles p on p.id = sc.user_id)
+    select jsonb_build_object('players', count(*),
+        'top', coalesce(jsonb_agg(jsonb_build_object('rank', rk, 'name', display_name, 'n', n, 'me', user_id = me) order by rk, display_name) filter (where rk <= 10 and n > 0), '[]'::jsonb),
+        'me_rank', max(rk) filter (where user_id = me), 'me_n', max(n) filter (where user_id = me))
+      into board from ranked;
+    select coalesce(jsonb_agg(x.display_name order by x.n desc), '[]'::jsonb) into last from (
+      select p.display_name, sum(s.correct) n from public.class_members mm join public.profiles p on p.id = mm.user_id
+      join public.practice_sessions s on s.user_id = mm.user_id and s.answered <= s.duration_s * 2
+        and (s.played_at at time zone tz)::date >= wk - 7 and (s.played_at at time zone tz)::date < wk
+        and s.set_id in (select set_id from public.class_sets where class_id = c.id)
+      where mm.class_id = c.id group by p.display_name having sum(s.correct) > 0 order by n desc limit 3) x;
+    select coalesce(jsonb_agg(jsonb_build_object('name', x.display_name, 'ms', x.ms, 'me', x.user_id = me) order by x.ms), '[]'::jsonb) into kart from (
+      select r.user_id, p.display_name, r.ms from public.kart_runs r join public.class_members mm on mm.user_id = r.user_id and mm.class_id = c.id
+      join public.profiles p on p.id = r.user_id where r.week = wk and r.track = p_track order by r.ms limit 3) x;
+    res := res || jsonb_build_array(jsonb_build_object('class_id', c.id, 'class_name', c.name, 'week', wk, 'last_top', last, 'kart', kart) || board);
+  end loop;
+  return res;
+end $$;
+
+revoke all on function public.week_start(text), public.save_kart_run(text, integer, jsonb, text), public.kart_ghosts(text, text), public.weekly_league(text, text) from public, anon;
+grant execute on function public.save_kart_run(text, integer, jsonb, text), public.kart_ghosts(text, text), public.weekly_league(text, text) to authenticated;
+
 -- ================= Daily Quest =================
 -- Once a day, a student plays 10 questions mixed from all their assigned sets (practice.js picks
 -- the cards that are due for review). The answers are saved with save_practice (game 'quest');

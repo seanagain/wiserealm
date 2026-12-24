@@ -148,6 +148,10 @@ const online = {
   deleteHomework(id) { return this.rpc('delete_homework', { p_id: id }); },
   classHomework(cls) { return this.rpc('class_homework', { p_class: cls }); },
   myHomework() { return this.rpc('my_homework'); },
+  // Weekly League & Kart ghosts
+  weeklyLeague(track) { return this.rpc('weekly_league', { p_tz: TZ, p_track: track }); },
+  kartGhosts(track) { return this.rpc('kart_ghosts', { p_track: track, p_tz: TZ }); },
+  saveKartRun(track, ms, path) { return this.rpc('save_kart_run', { p_track: track, p_ms: ms, p_path: path, p_tz: TZ }); },
   // Daily Quest
   questStatus() { return this.rpc('quest_status', { p_tz: TZ }); },
   claimDailyQuest() { return this.rpc('claim_daily_quest', { p_tz: TZ }); },
@@ -323,6 +327,7 @@ function demoPractice() {
   const streak = d => { const days = new Set(d.psessions.map(s => day(s.played_at))); let t = new Date(); if (!days.has(day(t))) t.setDate(t.getDate() - 1); let n = 0; while (days.has(day(t))) { n++; t.setDate(t.getDate() - 1); } return n; };
   // fromYesterday: count the run of days that ends yesterday (used when claiming today)
   const questStreak = (d, fromYesterday) => { const days = new Set(d.quests || []); const t = new Date(); if (fromYesterday || !days.has(day(t))) t.setDate(t.getDate() - 1); let n = 0; while (days.has(day(t))) { n++; t.setDate(t.getDate() - 1); } return n; };
+  const weekStart = () => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.getTime(); };
   const hwProgress = (d, h) => {
     const ss = d.psessions.filter(s => s.set_id === h.set_id && s.played_at >= h.created_at && s.answered <= s.duration_s * 2);
     if (h.kind === 'games') return ss.filter(s => s.answered >= 5).length;
@@ -406,6 +411,32 @@ function demoPractice() {
       const d = db(), mine = new Set(d.members.filter(m => m.user_id === 'demo-user').map(m => m.class_id));
       return (d.homework || []).filter(h => mine.has(h.class_id) && Date.parse(h.due_at) > Date.now() - 7 * 864e5).sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
         .map(h => ({ ...h, set_title: (cloudSet(h.set_id) || {}).title, class_name: (d.classes.find(c => c.id === h.class_id) || {}).name, progress: hwProgress(d, h) }));
+    },
+    // Weekly League & Kart ghosts, mirroring weekly_league / kart_ghosts / save_kart_run (one account, so just you)
+    async weeklyLeague(track) {
+      const d = db(), p = demoProfile(), wk = weekStart(), out = [];
+      for (const m of d.members.filter(m => m.user_id === 'demo-user')) {
+        const c = d.classes.find(x => x.id === m.class_id); if (!c || c.archived) continue;
+        const sets = d.class_sets.filter(x => x.class_id === c.id).map(x => x.set_id);
+        const count = (a, b) => d.psessions.filter(s => sets.includes(s.set_id) && s.answered <= s.duration_s * 2 && Date.parse(s.played_at) >= a && Date.parse(s.played_at) < b).reduce((t, s) => t + s.correct, 0);
+        const n = count(wk, Infinity), last = count(wk - 7 * 864e5, wk);
+        const run = (d.kart_runs || []).find(r => r.week === wk && r.track === track);
+        out.push({ class_id: c.id, class_name: c.name, week: new Date(wk).toLocaleDateString('en-CA'), players: 1, me_rank: 1, me_n: n,
+          top: n ? [{ rank: 1, name: p.display_name, n, me: true }] : [], last_top: last ? [p.display_name] : [], kart: run ? [{ name: p.display_name, ms: run.ms, me: true }] : [] });
+      }
+      return out;
+    },
+    async kartGhosts(track) {
+      const d = db(), p = demoProfile(), run = (d.kart_runs || []).find(r => r.week === weekStart() && r.track === track);
+      return run ? [{ name: p.display_name, avatar: p.avatar, ms: run.ms, path: run.path, me: true }] : [];
+    },
+    async saveKartRun(track, ms, path) {
+      const d = db(), wk = weekStart(); d.kart_runs = d.kart_runs || [];
+      if (!d.psessions.some(s => s.game === 'kart' && Date.parse(s.played_at) > Date.now() - 15 * 60000)) throw new Error('Play the Kart Time Trial in Practice first');
+      const old = d.kart_runs.find(r => r.week === wk && r.track === track);
+      if (old && old.ms <= ms) return { best: old.ms, improved: false };
+      d.kart_runs = d.kart_runs.filter(r => r !== old).concat([{ week: wk, track, ms, path }]); put(d);
+      return { best: ms, improved: true, old: old ? old.ms : null };
     },
     // Daily Quest, mirroring quest_status / claim_daily_quest
     async questStatus() { const d = db(); return { done: (d.quests || []).includes(day(Date.now())), streak: questStreak(d) }; },

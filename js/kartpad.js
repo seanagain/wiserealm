@@ -184,6 +184,7 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     const w = spr.width * k, h = spr.height * k;
     if (w < 2) return;
     ctx.save(); ctx.translate(cx, by); ctx.rotate(tilt * 0.15);
+    if (roster[slot] && roster[slot].ghost) ctx.globalAlpha = 0.5; // Practice at home: a saved run
     ctx.drawImage(spr, -w / 2, -h, w, h);
     ctx.restore();
     if (slot !== mySlot && k > 0.35 && roster[slot]) {
@@ -379,7 +380,7 @@ export function createKartPad({ root, getCode, pid, avatarSVG, toHost, choiceSty
     },
     onMsg(m) {
       if (m.t === 'kr') {
-        roster = Array.isArray(m.r) ? m.r.map(e => ({ tag: e[0], name: String(e[1] || ''), av: e[2] })) : [];
+        roster = Array.isArray(m.r) ? m.r.map(e => ({ tag: e[0], name: String(e[1] || ''), av: e[2], ghost: e[3] === 'ghost' })) : [];
         if (m.laps) laps = m.laps;
         if (m.track && useTrack(m.track)) place();
         const tag = heroTag(getCode(), pid), slot = roster.findIndex(r => r.tag === tag);

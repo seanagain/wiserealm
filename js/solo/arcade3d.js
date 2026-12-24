@@ -8,7 +8,7 @@ import { createRunnerPad } from '../runnerpad.js';
 import { createGliderPad } from '../gliderpad.js';
 import { createSailPad } from '../sailpad.js';
 import { createKartPad } from '../kartpad.js';
-import { TRACKS } from '../karttrack.js';
+import { TRACKS, weekTrack } from '../karttrack.js';
 import { heroTag } from '../terview.js';
 
 const CODE = 'home', PID = 'me';
@@ -99,66 +99,105 @@ export const sail3d = timedGame({
   },
 });
 
-// Kart Rally time trial: 3 laps against the clock. The quiz gate at each lap and spin-outs ask a
-// question (this file asks them, as the projector does in class).
+// Kart Rally time trial: 3 laps against the clock on this week's track. The quiz gate at each lap
+// and spin-outs ask a question (this file asks them, as the projector does in class). Your best run
+// each week is saved as a ghost that you and your classmates can race (save_kart_run, kart_ghosts).
+const ghostAt = (path, t) => { // position on a saved run at time t (ms), in between saved points
+  if (t <= path[0][0]) return { x: path[0][1], y: path[0][2], a: path[0][3], s: 0 };
+  let k = 1; while (k < path.length - 1 && path[k][0] < t) k++;
+  const [t1, x1, y1, a1] = path[k - 1], [t2, x2, y2, a2] = path[k];
+  const f = Math.max(0, Math.min(1, (t - t1) / Math.max(1, t2 - t1)));
+  let da = a2 - a1; da = Math.atan2(Math.sin(da), Math.cos(da));
+  const done = t >= path[path.length - 1][0];
+  return { x: x1 + (x2 - x1) * f, y: y1 + (y2 - y1) * f, a: a1 + da * f, s: done ? 0 : Math.hypot(x2 - x1, y2 - y1) / Math.max(0.1, (t2 - t1) / 1000) };
+};
+const exact = ms => `${clock(ms)}.${Math.floor((ms % 1000) / 100)}`;
+
 export const kart3d = {
   id: 'kart', name: 'Kart Time Trial', icon: '🏎',
-  blurb: 'Race 3 laps against the clock. Each lap starts at a quiz gate: right answers give a turbo boost!',
-  run(ctx) {
-    const LAPS = 3, f = frame(ctx, '🏎 Kart Time Trial');
-    const ids = Object.keys(TRACKS), track = ids[Math.floor(Math.random() * ids.length)];
-    let open = null, t0 = 0, over = false, iv = 0, right = 0, laps = 0;
-    const path = []; // where the kart was, for ghost races
-    const pad = createKartPad({
-      root: f.pad, getCode: () => CODE, pid: PID, avatarSVG: () => ctx.hero, choiceStyle: CHOICE_STYLE, esc: ctx.esc,
-      toHost(m) {
-        if (over) return;
-        if (m.t === 'kp' && t0) path.push([Math.round(performance.now() - t0), Math.round(m.x), Math.round(m.y), m.a]);
-        else if (m.t === 'kneed') roster();
-        else if (m.t === 'klap') {
-          if (m.lap >= LAPS) return done(true);
-          if (!open && m.lap === laps + 1) ask('lap');
-        } else if (m.t === 'khit') { if (!open) ask(m.kind === 'spin' ? 'spin' : 'banana'); }
-        else if (m.t === 'mans' && open && m.k === open.k) answer(+m.c);
-      },
-    });
-    if (ctx.onPad) ctx.onPad(pad, 'kart');
-    const roster = () => pad.onMsg({ t: 'kr', v: 1, track, laps: LAPS, r: [[heroTag(CODE, PID), 'You', {}]] });
-    function ask(kind) {
-      const q = ctx.question(ctx.next()); open = { k: Math.random().toString(36).slice(2, 8), kind, q };
-      pad.onMsg({ t: 'mq', k: open.k, kind, q: { prompt: q.prompt, choices: q.choices } });
-    }
-    function answer(c) {
-      const { kind, q } = open; open = null;
-      const ok = ctx.record(q.i, q.choices[c]), line = `(Answer: ${q.choices[q.correct]})`;
-      if (ok) right++;
-      if (kind === 'lap') {
-        laps++;
-        pad.onMsg(ok ? { t: 'mres', ok: true, line: `Correct! ⚡ TURBO! Lap ${laps + 1}!`, boost: true, lap: laps + 1 } : { t: 'mres', ok: false, line: `Not quite ${line}. Wait 3 seconds…`, wait: 3000, lap: laps + 1 });
-      } else pad.onMsg(ok ? { t: 'mres', ok: true, line: 'Correct! Back in the race!' } : { t: 'mres', ok: false, line: `Not quite ${line}. Wait 3 seconds…`, wait: 3000 });
-    }
-    function done(finished = false) {
-      if (over) return; over = true; clearInterval(iv);
-      const ms = t0 ? performance.now() - t0 : 0;
-      pad.stop();
-      // faster = more points; right answers count too
-      const score = finished ? Math.max(100, Math.round(6000 - ms / 50)) + right * 50 : right * 50;
-      ctx.kartRun = finished ? { track, ms: Math.round(ms), path } : null;
-      setTimeout(() => ctx.finish(score, finished ? `🏁 3 laps on ${TRACKS[track].name} in ${clock(ms)}!` : 'Race over'), 600);
-    }
-    roster();
-    pad.reset();
-    const st = { laps: LAPS, drive: 'pedals', off: 'spin', track };
-    pad.state({ ...st, phase: 'intro' });
-    const LIMIT = 6 * 60000;
-    setTimeout(() => { if (over) return; t0 = performance.now(); pad.state({ ...st, phase: 'play', left: LIMIT }); }, 2500);
-    iv = setInterval(() => {
-      f.time.textContent = t0 ? '⏱ ' + clock(performance.now() - t0) : TRACKS[track].name;
-      f.score.textContent = `Lap ${Math.min(laps + 1, LAPS)}/${LAPS}`;
-      if (t0 && performance.now() - t0 > LIMIT) done(false);
-    }, 250);
-    f.quit.onclick = () => done(false);
+  blurb: 'Race 3 laps on this week’s track. Each lap starts at a quiz gate (right answers give a turbo boost). Race a classmate’s ghost!',
+  async run(ctx) {
+    const track = weekTrack();
+    ctx.root.innerHTML = '<div class="spinner" style="margin:30px auto"></div>';
+    const ghosts = ((ctx.kartGhosts ? await ctx.kartGhosts(track) : []) || []).filter(g => Array.isArray(g.path) && g.path.length > 1).slice(0, 6);
+    ctx.root.innerHTML = `<div class="card pr-panel kt-pick"><h2 style="margin-top:0">🏎 Kart Time Trial</h2>
+      <p>This week’s track: <b>${ctx.esc(TRACKS[track].name)}</b>. A new track every Monday.</p>
+      <h3>Race a ghost?</h3><p class="muted" style="margin-top:0">A ghost is a see-through kart that drives someone’s best run this week. Your own best run is saved as your ghost.</p>
+      <div class="kt-ghosts"><button class="btn primary big" data-g="-1">No ghost, just go ▶</button>
+      ${ghosts.map((g, n) => `<button class="btn big" data-g="${n}">👻 ${g.me ? 'Your best' : ctx.esc(g.name)} <span class="muted">${exact(g.ms)}</span></button>`).join('')}</div>
+      ${ghosts.length ? '' : '<p class="muted">No ghosts on this track yet this week. Finish a race to make the first one!</p>'}</div>`;
+    const pick = await new Promise(res => ctx.root.querySelector('.kt-ghosts').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) res(+b.dataset.g); }));
+    race(ctx, track, ghosts[pick] || null);
   },
 };
+
+function race(ctx, track, ghost) {
+  const LAPS = 3, f = frame(ctx, '🏎 Kart Time Trial');
+  let open = null, t0 = 0, over = false, iv = 0, right = 0, laps = 0;
+  const path = []; // where the kart was, for ghost races
+  const pad = createKartPad({
+    root: f.pad, getCode: () => CODE, pid: PID, avatarSVG: () => ctx.hero, choiceStyle: CHOICE_STYLE, esc: ctx.esc,
+    toHost(m) {
+      if (over) return;
+      if (m.t === 'kp' && t0) path.push([Math.round(performance.now() - t0), Math.round(m.x), Math.round(m.y), Math.round(m.a * 100) / 100]);
+      else if (m.t === 'kneed') roster();
+      else if (m.t === 'klap') {
+        if (m.lap >= LAPS) return done(true);
+        if (!open && m.lap === laps + 1) ask('lap');
+      } else if (m.t === 'khit') { if (!open) ask(m.kind === 'spin' ? 'spin' : 'banana'); }
+      else if (m.t === 'mans' && open && m.k === open.k) answer(+m.c);
+    },
+  });
+  if (ctx.onPad) ctx.onPad(pad, 'kart');
+  const roster = () => pad.onMsg({ t: 'kr', v: 1, track, laps: LAPS, r: [[heroTag(CODE, PID), 'You', {}], ...(ghost ? [['ghost', '👻 ' + (ghost.me ? 'You' : ghost.name), ghost.avatar || {}, 'ghost']] : [])] });
+  function ask(kind) {
+    const q = ctx.question(ctx.next()); open = { k: Math.random().toString(36).slice(2, 8), kind, q };
+    pad.onMsg({ t: 'mq', k: open.k, kind, q: { prompt: q.prompt, choices: q.choices } });
+  }
+  function answer(c) {
+    const { kind, q } = open; open = null;
+    const ok = ctx.record(q.i, q.choices[c]), line = `(Answer: ${q.choices[q.correct]})`;
+    if (ok) right++;
+    if (kind === 'lap') {
+      laps++;
+      pad.onMsg(ok ? { t: 'mres', ok: true, line: `Correct! ⚡ TURBO! Lap ${laps + 1}!`, boost: true, lap: laps + 1 } : { t: 'mres', ok: false, line: `Not quite ${line}. Wait 3 seconds…`, wait: 3000, lap: laps + 1 });
+    } else pad.onMsg(ok ? { t: 'mres', ok: true, line: 'Correct! Back in the race!' } : { t: 'mres', ok: false, line: `Not quite ${line}. Wait 3 seconds…`, wait: 3000 });
+  }
+  function done(finished = false) {
+    if (over) return; over = true; clearInterval(iv);
+    const ms = t0 ? Math.round(performance.now() - t0) : 0, me = pad.debug.me;
+    if (finished) path.push([ms, Math.round(me.x), Math.round(me.y), Math.round(me.a * 100) / 100]);
+    pad.stop();
+    // faster = more points; right answers count too
+    const score = finished ? Math.max(100, Math.round(6000 - ms / 50)) + right * 50 : right * 50;
+    ctx.kartRun = finished ? { track, ms, path } : null;
+    let head = finished ? `🏁 3 laps on ${TRACKS[track].name} in ${exact(ms)}!` : 'Race over';
+    if (finished && ghost) {
+      const who = ghost.me ? 'your ghost' : `👻 ${ghost.name}`, gap = ((ghost.ms - ms) / 1000).toFixed(1);
+      head += ghost.ms > ms ? ` You beat ${who} by ${gap} s! 🎉` : ` ${who[0].toUpperCase() + who.slice(1)} was ${(-gap).toFixed(1)} s faster.`;
+    }
+    setTimeout(() => ctx.finish(score, head), 600);
+  }
+  // the ghost drives its saved run; it goes through the kart's usual update message
+  function moveGhost() {
+    if (!ghost || !t0) return;
+    const g = ghostAt(ghost.path, performance.now() - t0);
+    pad.onMsg({ t: 'ks', v: 1, b: [], p: [[1, Math.round(g.x), Math.round(g.y), Math.round(g.a * 100) / 100, Math.round(g.s), 1, 0]] });
+  }
+  roster();
+  pad.reset();
+  const st = { laps: LAPS, drive: 'pedals', off: 'spin', track };
+  pad.state({ ...st, phase: 'intro' });
+  if (ghost) { const g = ghostAt(ghost.path, 0); pad.onMsg({ t: 'ks', v: 1, b: [], p: [[1, Math.round(g.x), Math.round(g.y), g.a, 0, 1, 0]] }); }
+  const LIMIT = 6 * 60000;
+  setTimeout(() => { if (over) return; t0 = performance.now(); pad.state({ ...st, phase: 'play', left: LIMIT }); }, 2500);
+  iv = setInterval(() => {
+    f.time.textContent = t0 ? '⏱ ' + clock(performance.now() - t0) : TRACKS[track].name;
+    f.score.textContent = `Lap ${Math.min(laps + 1, LAPS)}/${LAPS}`;
+    moveGhost();
+    if (t0 && performance.now() - t0 > LIMIT) done(false);
+  }, 200);
+  f.quit.onclick = () => done(false);
+}
 
 export default [runner3d, glider3d, sail3d, kart3d];

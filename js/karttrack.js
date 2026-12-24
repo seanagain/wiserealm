@@ -43,6 +43,12 @@ export const TRACKS = {
   },
 };
 export const trackId = id => (TRACKS[id] ? id : 'meadow');
+// Practice at home: one track per week (Monday to Sunday, local time) for the time trial and its ghosts.
+export function weekTrack(d = new Date()) {
+  const ids = Object.keys(TRACKS), mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const weeks = Math.round((Date.UTC(mon.getFullYear(), mon.getMonth(), mon.getDate()) - Date.UTC(1970, 0, 5)) / (7 * 864e5));
+  return ids[((weeks % ids.length) + ids.length) % ids.length];
+}
 
 // Closed Catmull-Rom spline, sampled about every 4 pixels.
 function spline(pts) {

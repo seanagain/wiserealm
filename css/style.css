@@ -1142,3 +1142,18 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .hw-form .hw-goal { display: flex; gap: 6px; flex-wrap: nowrap; }
 .hw-form .hw-goal select { width: auto; max-width: 280px; }
 .hw-form .hw-goal input { width: 80px; }
+
+/* Weekly League (practice.html) and ghost picker */
+.lg-card { padding: 16px 18px; margin-bottom: 16px; border-color: var(--c0); }
+.lg-card h3 { margin: 0; font-size: .85rem; }
+.lg-cols { display: grid; grid-template-columns: 3fr 2fr; gap: 20px; margin-top: 12px; }
+.lg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lg-list li { display: flex; gap: 10px; align-items: center; padding: 4px 8px; background: rgba(255,255,255,.04); }
+.lg-list li.me { background: rgba(255,210,63,.18); outline: 2px solid var(--gold); }
+.lg-rank { width: 2.2em; text-align: center; }
+.lg-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-you { margin: 8px 0 0; }
+.kt-pick { max-width: 760px; margin: 0 auto; }
+.kt-ghosts { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.kt-ghosts .btn { text-align: left; }
+@media (max-width: 700px) { .lg-cols { grid-template-columns: 1fr; } }
