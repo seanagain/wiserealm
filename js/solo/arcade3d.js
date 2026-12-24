@@ -18,7 +18,7 @@ const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) 
 // The frame every game uses: a top bar (time + Finish) and the 3D view.
 function frame(ctx, label) {
   ctx.root.innerHTML = `<div class="sg-top solo3d-top"><span>${label}</span><span class="s3-time"></span><span class="s3-score"></span><button class="btn small" id="s3Quit">Finish</button></div>
-    <div class="solo3d"><div class="s3-pad"></div></div>`;
+    <div class="s3-rotate">🔄 Turn your phone sideways for a bigger view</div><div class="solo3d"><div class="s3-pad"></div></div>`;
   requestAnimationFrame(() => ctx.root.scrollIntoView({ block: 'start' }));
   return { pad: ctx.root.querySelector('.s3-pad'), time: ctx.root.querySelector('.s3-time'), score: ctx.root.querySelector('.s3-score'), quit: ctx.root.querySelector('#s3Quit') };
 }
