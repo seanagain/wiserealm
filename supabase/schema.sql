@@ -1848,6 +1848,10 @@ end $$;
 revoke all on function public.quest_streak(uuid, date), public.quest_status(text), public.claim_daily_quest(text) from public, anon;
 grant execute on function public.quest_status(text), public.claim_daily_quest(text) to authenticated;
 
+-- Helpers only the functions above call: students and teachers can't call them directly.
+revoke all on function public.homework_progress(bigint, uuid), public.homework_check(uuid, text), public.week_start(text), public.quest_streak(uuid, date),
+  public.text_blocked(text, text[]), public.clean_student_items(jsonb, text[]), public.class_blocked_words(uuid) from authenticated;
+
 -- ---------- Shop catalog (generated from js/items.js and js/furniture.js by tools/gen-shop-sql.mjs) ----------
 -- BEGIN SHOP ITEMS
 insert into public.shop_items (id, slot, name, price, milestone) values
