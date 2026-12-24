@@ -148,6 +148,12 @@ const online = {
   deleteHomework(id) { return this.rpc('delete_homework', { p_id: id }); },
   classHomework(cls) { return this.rpc('class_homework', { p_class: cls }); },
   myHomework() { return this.rpc('my_homework'); },
+  // Student-made question sets
+  saveStudentSet(id, cls, title, items) { return this.rpc('save_student_set', { p_id: id || null, p_class: cls, p_title: title, p_items: items }); },
+  myStudentSets() { return this.rpc('my_student_sets'); },
+  deleteStudentSet(id) { return this.rpc('delete_student_set', { p_id: id }); },
+  classStudentSets(cls) { return this.rpc('class_student_sets', { p_class: cls }); },
+  reviewStudentSet(id, approve, note, title, items) { return this.rpc('review_student_set', { p_id: id, p_approve: approve, p_note: note || null, p_title: title || null, p_items: items || null }); },
   // Weekly League & Kart ghosts
   weeklyLeague(track) { return this.rpc('weekly_league', { p_tz: TZ, p_track: track }); },
   kartGhosts(track) { return this.rpc('kart_ghosts', { p_track: track, p_tz: TZ }); },
@@ -411,6 +417,45 @@ function demoPractice() {
       const d = db(), mine = new Set(d.members.filter(m => m.user_id === 'demo-user').map(m => m.class_id));
       return (d.homework || []).filter(h => mine.has(h.class_id) && Date.parse(h.due_at) > Date.now() - 7 * 864e5).sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
         .map(h => ({ ...h, set_title: (cloudSet(h.set_id) || {}).title, class_name: (d.classes.find(c => c.id === h.class_id) || {}).name, progress: hwProgress(d, h) }));
+    },
+    // Student-made sets, mirroring save_student_set / review_student_set (the word filter only runs online)
+    async saveStudentSet(id, cls, title, items) {
+      const d = db(), t = String(title || '').trim(); d.student_sets = d.student_sets || [];
+      if (!d.members.some(m => m.class_id === cls && m.user_id === 'demo-user')) throw new Error('Join that class first');
+      if (t.length < 1 || t.length > 60) throw new Error('Give your set a name (60 characters at most)');
+      const clean = [];
+      items.forEach((it, n) => {
+        const pr = String(it.prompt || '').trim(), an = String(it.answer || '').trim(); if (!pr && !an) return;
+        if (!pr || !an) throw new Error(`Question ${n + 1} needs both a question and an answer`);
+        clean.push({ prompt: pr, answer: an, wrong: (it.wrong || []).map(w => String(w || '').trim()).filter(Boolean).slice(0, 3) });
+      });
+      if (clean.length < 4) throw new Error('Write at least 4 questions'); if (clean.length > 30) throw new Error('A set can have 30 questions at most');
+      const now = new Date().toISOString();
+      if (id) { const s = d.student_sets.find(x => x.id === id); if (!s) throw new Error('Not your set'); if (s.status === 'approved') throw new Error('This set was already approved'); Object.assign(s, { class_id: cls, title: t, items: clean, status: 'pending', updated_at: now }); }
+      else {
+        if (d.student_sets.filter(x => x.status === 'pending').length >= 3) throw new Error('You already have 3 sets waiting for your teacher. Wait until they’re checked.');
+        d.student_sets.push({ id: id = (d.ss_seq = (d.ss_seq || 0) + 1), class_id: cls, title: t, items: clean, status: 'pending', note: null, set_id: null, updated_at: now });
+      }
+      put(d); return id;
+    },
+    async myStudentSets() { const d = db(); return (d.student_sets || []).map(s => ({ ...s, class_name: (d.classes.find(c => c.id === s.class_id) || {}).name })).reverse(); },
+    async deleteStudentSet(id) { const d = db(); d.student_sets = (d.student_sets || []).filter(s => s.id !== id); put(d); return true; },
+    async classStudentSets(cls) {
+      const d = db(), p = demoProfile();
+      return (d.student_sets || []).filter(s => s.class_id === cls).map(s => ({ ...s, author: p.real_name || p.display_name, author_game_name: p.display_name }))
+        .sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || Date.parse(b.updated_at) - Date.parse(a.updated_at));
+    },
+    async reviewStudentSet(id, approve, note, title, items) {
+      const d = db(), s = (d.student_sets || []).find(x => x.id === id); if (!s || !d.classes.some(c => c.id === s.class_id)) throw new Error('Not your class');
+      if (s.status === 'approved') throw new Error('Already approved');
+      Object.assign(s, { note: String(note || '').trim().slice(0, 300) || null, updated_at: new Date().toISOString() });
+      if (!approve) { s.status = 'returned'; put(d); return { status: 'returned' }; }
+      const sid = 'stu-' + Math.random().toString(36).slice(2, 12), p = demoProfile();
+      s.items = (items || s.items).filter(it => it.prompt && it.answer); s.title = String(title || s.title).slice(0, 60); s.status = 'approved'; s.set_id = sid;
+      const sets = load('wr_demo_cloud_sets', []); sets.push({ id: sid, title: `${s.title} (by ${p.display_name})`, items: s.items, updated_at: new Date().toISOString() }); save('wr_demo_cloud_sets', sets);
+      d.class_sets.push({ class_id: s.class_id, set_id: sid, assigned_at: new Date().toISOString() }); put(d);
+      p.coins += 20; save(DEMO_KEY, p);
+      return { status: 'approved', set_id: sid };
     },
     // Weekly League & Kart ghosts, mirroring weekly_league / kart_ghosts / save_kart_run (one account, so just you)
     async weeklyLeague(track) {

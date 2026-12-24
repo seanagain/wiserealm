@@ -1129,6 +1129,7 @@ begin
   delete from public.practice_cards pc using public.question_sets q where q.id = pc.set_id and pc.user_id = p_user and q.teacher_id = auth.uid();
   delete from public.practice_sessions ps using public.question_sets q where q.id = ps.set_id and ps.user_id = p_user and q.teacher_id = auth.uid();
   delete from public.homework_done d using public.class_homework h, public.classes c where h.id = d.homework_id and c.id = h.class_id and d.user_id = p_user and c.teacher_id = auth.uid();
+  delete from public.student_sets ss using public.classes c where c.id = ss.class_id and ss.user_id = p_user and c.teacher_id = auth.uid();
   return 'removed';
 end $$;
 
@@ -1642,6 +1643,157 @@ end $$;
 
 revoke all on function public.week_start(text), public.save_kart_run(text, integer, jsonb, text), public.kart_ghosts(text, text), public.weekly_league(text, text) from public, anon;
 grant execute on function public.save_kart_run(text, integer, jsonb, text), public.kart_ghosts(text, text), public.weekly_league(text, text) to authenticated;
+
+-- ================= Student-made question sets =================
+-- A student writes a question set for one of their classes. Nobody else sees it until the class's
+-- teacher approves it (the teacher can fix it first, or send it back with a note). Approving
+-- copies it into the teacher's own sets, assigns it to the class for practice and gives the author
+-- 20 coins. Words on the name filter list are refused when the student sends it.
+create table if not exists public.student_sets (
+  id bigserial primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  title text not null check (length(title) between 1 and 60),
+  items jsonb not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'returned')),
+  note text check (length(note) <= 300),
+  set_id text references public.question_sets (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists student_sets_class on public.student_sets (class_id, status);
+create index if not exists student_sets_user on public.student_sets (user_id);
+alter table public.student_sets enable row level security;
+
+-- Word by word, so two harmless words next to each other aren't read as one bad word.
+create or replace function public.text_blocked(p text, p_extra text[]) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(bool_or(public.name_blocked(w, p_extra)), false) from regexp_split_to_table(coalesce(p, ''), '[[:space:]]+') w where w <> '';
+$$;
+
+-- Cleans and checks a list of questions: [{prompt, answer, wrong: []}]. Raises an error if anything is wrong.
+create or replace function public.clean_student_items(p_items jsonb, p_extra text[]) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare it jsonb; out jsonb := '[]'::jsonb; pr text; an text; wr jsonb; w jsonb; n int := 0;
+begin
+  if jsonb_typeof(p_items) <> 'array' then raise exception 'Bad questions'; end if;
+  for it in select * from jsonb_array_elements(p_items) loop
+    n := n + 1;
+    if jsonb_typeof(it) <> 'object' then raise exception 'Bad questions'; end if;
+    pr := trim(coalesce(it ->> 'prompt', '')); an := trim(coalesce(it ->> 'answer', ''));
+    if pr = '' and an = '' then continue; end if;
+    if pr = '' or an = '' then raise exception 'Question % needs both a question and an answer', n; end if;
+    if length(pr) > 200 or length(an) > 100 then raise exception 'Question % is too long', n; end if;
+    wr := '[]'::jsonb;
+    if jsonb_typeof(it -> 'wrong') = 'array' then
+      for w in select * from jsonb_array_elements(it -> 'wrong') limit 3 loop
+        if jsonb_typeof(w) = 'string' and trim(w #>> '{}') <> '' then
+          if length(trim(w #>> '{}')) > 100 then raise exception 'Question % is too long', n; end if;
+          wr := wr || to_jsonb(trim(w #>> '{}'));
+        end if;
+      end loop;
+    end if;
+    if public.text_blocked(pr || ' ' || an || ' ' || (select coalesce(string_agg(x, ' '), '') from jsonb_array_elements_text(wr) x), p_extra) then
+      raise exception 'Question % has a word that isn''t allowed. Please change it.', n;
+    end if;
+    out := out || jsonb_build_object('prompt', pr, 'answer', an, 'wrong', wr);
+  end loop;
+  if jsonb_array_length(out) < 4 then raise exception 'Write at least 4 questions'; end if;
+  if jsonb_array_length(out) > 30 then raise exception 'A set can have 30 questions at most'; end if;
+  return out;
+end $$;
+
+create or replace function public.class_blocked_words(p_class uuid) returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce((select ts.blocked_words from public.classes c join public.teacher_settings ts on ts.teacher_id = c.teacher_id where c.id = p_class), '{}');
+$$;
+
+-- Student: send a new set (p_id null) or a fixed version of one the teacher sent back.
+create or replace function public.save_student_set(p_id bigint, p_class uuid, p_title text, p_items jsonb) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); t text := trim(coalesce(p_title, '')); v_items jsonb; old public.student_sets; sid bigint;
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  if not exists (select 1 from public.class_members m join public.classes c on c.id = m.class_id and not c.archived where m.class_id = p_class and m.user_id = me) then
+    raise exception 'Join that class first';
+  end if;
+  if length(t) < 1 or length(t) > 60 then raise exception 'Give your set a name (60 characters at most)'; end if;
+  if public.text_blocked(t, public.class_blocked_words(p_class)) then raise exception 'The name has a word that isn''t allowed. Please change it.'; end if;
+  v_items := public.clean_student_items(p_items, public.class_blocked_words(p_class));
+  if p_id is null then
+    if (select count(*) from public.student_sets where user_id = me and status = 'pending') >= 3 then
+      raise exception 'You already have 3 sets waiting for your teacher. Wait until they’re checked.';
+    end if;
+    if (select count(*) from public.student_sets where user_id = me and created_at > now() - interval '1 day') >= 5 then
+      raise exception 'You can send 5 sets a day at most';
+    end if;
+    insert into public.student_sets (class_id, user_id, title, items) values (p_class, me, t, v_items) returning id into sid;
+    return sid;
+  end if;
+  select * into old from public.student_sets where id = p_id and user_id = me;
+  if old.id is null then raise exception 'Not your set'; end if;
+  if old.status = 'approved' then raise exception 'This set was already approved'; end if;
+  update public.student_sets set class_id = p_class, title = t, items = v_items, status = 'pending', updated_at = now() where id = p_id;
+  return p_id;
+end $$;
+
+create or replace function public.my_student_sets() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'class_id', s.class_id, 'class_name', c.name, 'title', s.title, 'items', s.items,
+      'status', s.status, 'note', s.note, 'updated_at', s.updated_at) order by s.updated_at desc)
+    from public.student_sets s join public.classes c on c.id = s.class_id where s.user_id = auth.uid()), '[]'::jsonb);
+end $$;
+
+create or replace function public.delete_student_set(p_id bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.student_sets where id = p_id and user_id = auth.uid();
+  return found;
+end $$;
+
+-- Teacher: sets waiting for review, and the last 30 days' decisions.
+create or replace function public.class_student_sets(p_class uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.owns_class(p_class) then raise exception 'Not your class'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'title', s.title, 'items', s.items, 'status', s.status, 'note', s.note,
+      'author', coalesce(p.real_name, p.display_name), 'author_game_name', p.display_name, 'set_id', s.set_id, 'updated_at', s.updated_at)
+      order by (s.status = 'pending') desc, s.updated_at desc)
+    from public.student_sets s join public.profiles p on p.id = s.user_id
+    where s.class_id = p_class and (s.status = 'pending' or s.updated_at > now() - interval '30 days')), '[]'::jsonb);
+end $$;
+
+-- Teacher: approve (optionally with fixed questions/title) or send back with a note.
+create or replace function public.review_student_set(p_id bigint, p_approve boolean, p_note text, p_title text, p_items jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare s public.student_sets; v_items jsonb; t text; sid text; author text; v_note text := nullif(left(trim(coalesce(p_note, '')), 300), '');
+begin
+  select * into s from public.student_sets where id = p_id;
+  if s.id is null or not public.owns_class(s.class_id) then raise exception 'Not your class'; end if;
+  if s.status = 'approved' then raise exception 'Already approved'; end if;
+  if not p_approve then
+    update public.student_sets set status = 'returned', note = v_note, updated_at = now() where id = p_id;
+    return jsonb_build_object('status', 'returned');
+  end if;
+  v_items := public.clean_student_items(coalesce(p_items, s.items), '{}');
+  t := left(coalesce(nullif(trim(p_title), ''), s.title), 60);
+  select display_name into author from public.profiles where id = s.user_id;
+  sid := 'stu-' || substr(md5(random()::text || p_id::text), 1, 10);
+  insert into public.question_sets (id, teacher_id, title, items, updated_at) values (sid, auth.uid(), t || ' (by ' || coalesce(author, 'a classmate') || ')', v_items, now());
+  insert into public.class_sets (class_id, set_id) values (s.class_id, sid) on conflict do nothing;
+  update public.student_sets set status = 'approved', note = v_note, set_id = sid, title = t, items = v_items, updated_at = now() where id = p_id;
+  update public.profiles set coins = coins + 20 where id = s.user_id;
+  insert into public.coin_log (user_id, amount, reason) values (s.user_id, 20, 'Your question set was approved');
+  return jsonb_build_object('status', 'approved', 'set_id', sid);
+end $$;
+
+revoke all on function public.text_blocked(text, text[]), public.clean_student_items(jsonb, text[]), public.class_blocked_words(uuid),
+  public.save_student_set(bigint, uuid, text, jsonb), public.my_student_sets(), public.delete_student_set(bigint),
+  public.class_student_sets(uuid), public.review_student_set(bigint, boolean, text, text, jsonb) from public, anon;
+grant execute on function public.save_student_set(bigint, uuid, text, jsonb), public.my_student_sets(), public.delete_student_set(bigint),
+  public.class_student_sets(uuid), public.review_student_set(bigint, boolean, text, text, jsonb) to authenticated;
 
 -- ================= Daily Quest =================
 -- Once a day, a student plays 10 questions mixed from all their assigned sets (practice.js picks

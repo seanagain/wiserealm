@@ -7,6 +7,7 @@ import { avatarSVG, restrictAvatar } from './avatar.js';
 import { challengeCard, animateBars, hpLeft } from './challenge.js';
 import { pickQuest, runQuest, QUEST_LEN } from './quest.js';
 import { TRACKS, weekTrack } from './karttrack.js';
+import { mineCard, openEditor } from './studentsets.js';
 import training from './solo/training.js';
 import blaster from './solo/blaster.js';
 import match from './solo/match.js';
@@ -19,7 +20,7 @@ noTapZoom(); // no zoom on fast taps on iPads
 
 const GAMES = [training, ...skills, blaster, match, dungeon, hopper, ...arcade3d];
 const norm = s => String(s ?? '').trim().toLowerCase();
-let data = null, prof = null, current = null, challenges = [], quest = null, homework = [], league = [];
+let data = null, prof = null, current = null, challenges = [], quest = null, homework = [], league = [], mySets = [];
 
 function view(id) { ['gate', 'hub', 'pick', 'game', 'result'].forEach(v => ($('#' + v).hidden = v !== id)); window.scrollTo(0, 0); }
 
@@ -34,6 +35,24 @@ function renderTop() {
 
 // Class Challenges count right answers on their set, or on any set assigned to their class.
 const challengeFor = set => challenges.find(ch => ch.active && (ch.set_ids || []).includes(set.id));
+
+// ---------- Student-made sets ----------
+function renderMine() {
+  $('#mine').innerHTML = mineCard(mySets);
+  $('#ssNew').onclick = () => editSet(null);
+}
+function editSet(set) {
+  view('game');
+  openEditor($('#game'), set, async sent => {
+    await reload(); renderHub();
+    if (sent) $('#mine').insertAdjacentHTML('afterbegin', '<p class="hw-hit">✓ Sent! Your teacher will check it.</p>');
+  });
+}
+$('#mine').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-ssedit]'), del = e.target.closest('[data-ssdel]');
+  if (ed) editSet(mySets.find(s => s.id === +ed.dataset.ssedit));
+  if (del && confirm('Delete this set?')) { await accounts.deleteStudentSet(+del.dataset.ssdel); await reload(); renderHub(); }
+});
 
 // ---------- Weekly League ----------
 const MEDAL = ['🥇', '🥈', '🥉'];
@@ -89,6 +108,7 @@ function renderHub() {
   $('#chBanner').innerHTML = challenges.map(ch => challengeCard(ch)).join('');
   animateBars($('#chBanner'));
   renderLeague();
+  renderMine();
   $('#sets').innerHTML = data.sets.length ? data.sets.map(s => {
     const pct = s.cards ? Math.round((100 * s.mastered) / s.cards) : 0;
     return `<div class="card set-card"><h3>${esc(s.title)}</h3><div class="muted">${esc(s.class_name)} · ${s.cards} cards</div>
@@ -231,9 +251,9 @@ function startGame(id) {
 }
 
 async function reload() {
-  const [d, ch, qs, hw, lg] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null), accounts.myHomework().catch(() => []),
-    accounts.weeklyLeague(weekTrack()).catch(() => [])]);
-  data = d; challenges = ch || []; quest = qs; homework = hw || []; league = lg || []; return data;
+  const [d, ch, qs, hw, lg, ms] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null), accounts.myHomework().catch(() => []),
+    accounts.weeklyLeague(weekTrack()).catch(() => []), accounts.myStudentSets().catch(() => [])]);
+  data = d; challenges = ch || []; quest = qs; homework = hw || []; league = lg || []; mySets = ms || []; return data;
 }
 
 $('#hwBoard').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) openSet(b.dataset.set); });

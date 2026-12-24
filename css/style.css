@@ -1157,3 +1157,25 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .kt-ghosts { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .kt-ghosts .btn { text-align: left; }
 @media (max-width: 700px) { .lg-cols { grid-template-columns: 1fr; } }
+
+/* Student-made sets (js/studentsets.js) and the teacher's review tab */
+.ss-card { padding: 16px 18px; }
+.ss-card h3 { margin: 0 0 6px; font-size: .85rem; }
+.ss-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.ss-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: rgba(255,255,255,.04); }
+.ss-row .grow { flex: 1; }
+.ss-st { font-size: 1.3rem; }
+.ss-note { margin-top: 4px; color: var(--gold); }
+.ss-edit { max-width: 1000px; margin: 0 auto; }
+.ss-top { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.ss-top label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 220px; }
+.ss-q { display: grid; grid-template-columns: 2em 2fr 1.3fr 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ss-n { text-align: right; color: var(--muted); }
+.ss-rev { margin-top: 14px; padding: 14px; }
+.ss-rev.pending { border-color: var(--gold); }
+@media (max-width: 760px) {
+  .ss-q { grid-template-columns: 1.6em 1fr 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .ss-q .ss-w { grid-column: span 1; }
+  .ss-q input[data-f="prompt"] { grid-column: 2 / 4; }
+  .ss-q .ss-w:first-of-type { grid-column: 2; }
+}

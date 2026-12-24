@@ -151,6 +151,7 @@ their iPads while the game runs on the projector. Playing earns coins to spend i
   - **Homework:** on a class's **📋 Homework** tab, give a goal on an assigned set (play N games, get N right answers, or master N% of the cards) with a due date. Students see a homework board with progress at the top of Practice; it's marked done automatically (late work shows ⏰), and the teacher sees ✓/✗ per student.
   - **Weekly League:** each class gets a leaderboard of right answers in Practice this week (top 10 plus your own place, game names only, last week's top 3). It starts fresh every Monday; nothing needs resetting. No chat.
   - **Kart ghosts:** the Kart Time Trial uses a track of the week. Your best run each week is saved (positions about once a second, speed-checked by the database), and you or a classmate can race it as a see-through ghost kart. The league card shows the 3 fastest times.
+  - **Student-made sets:** students write 4–30 questions for their class on the Practice page. Nobody else sees a set until the teacher approves it on the class's **✏️ Student sets** tab (the teacher can fix questions first, or send it back with a note). The site's word filter checks the text when it's sent. Approving copies it into the teacher's sets as “… (by game name)”, assigns it to the class and gives the author 20 coins (js/studentsets.js).
   - **Daily Quest:** once a day, 10 questions mixed from all the student's assigned sets. Spaced review picks the cards: missed ones first, then ★ cards after a day, ★★ after 3 days, ★★★ after a week, then new cards. Finishing opens a chest (+10 coins, +40 every 7th day in a row), on top of the normal practice coins (js/quest.js, `claim_daily_quest`).
   - **The 3D class games, alone:** Quiz Runner (2 min), Sky Glider (2 min), Treasure Sail (3 min, a new sea each time) and a Kart Time Trial (3 laps against the clock on a random track). Same views as in class; nothing is sent while playing, and answers are saved at the end like the other practice games (js/solo/arcade3d.js).
 - Weakest cards come up first. The database grades every answer, tracks each student's mastery per
@@ -415,6 +416,7 @@ js/classes.js          teacher classes & progress dashboard
 js/charts.js           small progress charts
 js/practice.js         practice hub (practice.html)
 js/solo/skills.js      English skills: Spelling Bee, Listen Up, Unscramble, Fill the Gap
+js/studentsets.js      students' own question sets (Practice page editor)
 js/quest.js            Daily Quest (spaced-review picking and the quest path)
 js/solo/arcade3d.js    the 3D class games (runner, glider, sail, kart time trial) for Practice at home
 js/challenge.js        Class Challenge boss card and big-screen view

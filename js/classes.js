@@ -84,12 +84,13 @@ async function openClass(id) {
 
 async function renderClass() {
   const c = current;
-  const [overview, sessions, hard, practice, assigned, challenge, homework] = await Promise.all([
+  const [overview, sessions, hard, practice, assigned, challenge, homework, studentSets] = await Promise.all([
     accounts.classOverview(c.id), accounts.classSessions(c.id), accounts.hardQuestions(c.id),
     accounts.classPractice(c.id).catch(() => []), accounts.classAssignedSets(c.id).catch(() => []),
-    accounts.classChallenge(c.id).catch(() => null), accounts.classHomework(c.id).catch(() => []),
+    accounts.classChallenge(c.id).catch(() => null), accounts.classHomework(c.id).catch(() => []), accounts.classStudentSets(c.id).catch(() => []),
   ]);
-  cache = { overview, sessions, hard, practice, assigned, challenge, homework };
+  cache = { overview, sessions, hard, practice, assigned, challenge, homework, studentSets };
+  const waiting = studentSets.filter(s => s.status === 'pending').length;
   const totalC = overview.reduce((s, r) => s + r.correct, 0), totalQ = overview.reduce((s, r) => s + r.total, 0);
   const active = overview.filter(r => r.games > 0).length;
   const review = hard.filter(q => q.pct !== null && q.pct < 60).length;
@@ -118,6 +119,7 @@ async function renderClass() {
       <button class="btn ${tab === 'practice' ? 'primary' : ''}" data-tab="practice">Practice at home</button>
       <button class="btn ${tab === 'homework' ? 'primary' : ''}" data-tab="homework">📋 Homework</button>
       <button class="btn ${tab === 'challenge' ? 'primary' : ''}" data-tab="challenge">🏆 Class Challenge</button>
+      <button class="btn ${tab === 'ssets' ? 'primary' : ''}" data-tab="ssets">✏️ Student sets${waiting ? ` <span class="code-pill">${waiting}</span>` : ''}</button>
     </div>
     <div class="card" style="padding:18px" id="cvPanel"></div>`;
   renderTab();
@@ -176,6 +178,8 @@ function renderTab() {
     renderChallenge(panel);
   } else if (tab === 'homework') {
     renderHomework(panel);
+  } else if (tab === 'ssets') {
+    renderStudentSets(panel);
   } else if (tab === 'games') {
     panel.innerHTML = sessions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>When</th><th>Game</th><th>Question set</th><th>Players</th><th>Accuracy</th><th></th></tr></thead><tbody>
       ${sessions.map(s => `<tr class="clickable" data-session="${s.id}"><td>${when(s.played_at)}</td><td>${esc(MODE_NAMES[s.mode] || s.mode)}</td><td>${esc(s.set_title || '')}</td>
@@ -199,6 +203,45 @@ function renderTab() {
       $('#reviewMsg').innerHTML = `Created <b>${esc(set.title)}</b> with ${picked.length} questions. Find it under <b>All sets</b>.`;
     };
   }
+}
+
+// ---------- Student-made sets ----------
+const SS_LABEL = { pending: '⏳ Waiting for you', returned: '↩ Sent back', approved: '✅ Approved' };
+function renderStudentSets(panel) {
+  const list = cache.studentSets, pending = list.filter(s => s.status === 'pending'), rest = list.filter(s => s.status !== 'pending');
+  const qrow = (it, n) => `<div class="ss-q"><span class="ss-n">${n + 1}</span>
+    <input class="input" data-f="prompt" value="${esc(it.prompt)}" maxlength="200"><input class="input" data-f="answer" value="${esc(it.answer)}" maxlength="100">
+    <input class="input" data-f="w0" value="${esc((it.wrong || [])[0] || '')}" placeholder="—" maxlength="100"><input class="input" data-f="w1" value="${esc((it.wrong || [])[1] || '')}" placeholder="—" maxlength="100"></div>`;
+  panel.innerHTML = `<h3 style="margin-top:0">Question sets made by students</h3>
+    <p class="muted" style="margin-top:0">Students can write sets on their Practice page. Classmates only see a set after you approve it. You can fix the questions first (clear a row to remove it).
+      Approving copies it into your own sets (named “… (by game name)”), assigns it to this class for practice, and gives the author 🪙 20.</p>
+    ${pending.length ? pending.map(s => `<div class="card ss-rev pending" data-ss="${s.id}">
+        <div class="flex" style="justify-content:space-between"><label class="flex">Name <input class="input ss-title" value="${esc(s.title)}" maxlength="60" style="min-width:260px"></label>
+          <span class="muted">by <b>${esc(s.author)}</b>${s.author_game_name && s.author_game_name !== s.author ? ` (in games: ${esc(s.author_game_name)})` : ''} · ${when(s.updated_at)}</span></div>
+        <div class="muted" style="margin:10px 0 4px;font-size:.85rem">Question · Right answer · Wrong answers (optional)</div>
+        ${s.items.map(qrow).join('')}
+        <label style="display:block;margin-top:10px">Note to the student (optional) <input class="input ss-note-in" maxlength="300" placeholder="e.g. Great job! / Please check question 3" style="width:100%"></label>
+        <div class="flex" style="margin-top:10px"><button class="btn primary" data-ssok="${s.id}">✅ Approve (+20 coins)</button><button class="btn" data-ssback="${s.id}">↩ Send back to fix</button><span class="ss-msg" style="color:var(--bad)"></span></div></div>`).join('')
+      : '<p class="muted">No sets waiting for review.</p>'}
+    ${rest.length ? `<h3>Recent (last 30 days)</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Set</th><th>By</th><th>Questions</th><th>Status</th><th>Note</th></tr></thead><tbody>
+      ${rest.map(s => `<tr><td>${esc(s.title)}</td><td>${esc(s.author)}</td><td>${s.items.length}</td><td>${SS_LABEL[s.status]}</td><td>${esc(s.note || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  const act = async (b, approve) => {
+    const card = b.closest('[data-ss]'), id = +card.dataset.ss;
+    const items = [...card.querySelectorAll('.ss-q')].map(q => { const v = f => q.querySelector(`[data-f="${f}"]`).value.trim(); return { prompt: v('prompt'), answer: v('answer'), wrong: [v('w0'), v('w1')].filter(Boolean) }; })
+      .filter(it => it.prompt || it.answer);
+    const note = card.querySelector('.ss-note-in').value;
+    if (!approve && !note.trim() && !confirm('Send it back without a note? A short note helps the student fix it.')) return;
+    card.querySelectorAll('button').forEach(x => (x.disabled = true));
+    try {
+      await accounts.reviewStudentSet(id, approve, note, card.querySelector('.ss-title').value, approve ? items : null);
+      cache.studentSets = await accounts.classStudentSets(current.id);
+      if (approve) cache.assigned = await accounts.classAssignedSets(current.id).catch(() => cache.assigned);
+      renderStudentSets(panel);
+      panel.insertAdjacentHTML('afterbegin', `<p class="hw-hit">${approve ? '✅ Approved! It’s in your sets and assigned to this class.' : '↩ Sent back.'}</p>`);
+    } catch (e) { card.querySelectorAll('button').forEach(x => (x.disabled = false)); card.querySelector('.ss-msg').textContent = e.message; }
+  };
+  panel.querySelectorAll('[data-ssok]').forEach(b => (b.onclick = () => act(b, true)));
+  panel.querySelectorAll('[data-ssback]').forEach(b => (b.onclick = () => act(b, false)));
 }
 
 // ---------- Homework ----------
