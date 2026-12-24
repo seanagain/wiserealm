@@ -143,6 +143,11 @@ const online = {
     return this.rpc('start_challenge', { p_class: cls, p_set: set || null, p_title: title, p_goal: goal, p_days: days, p_boss: boss });
   },
   stopChallenge(id) { return this.rpc('stop_challenge', { p_id: id }); },
+  // Homework
+  addHomework(cls, set, title, kind, target, due) { return this.rpc('add_homework', { p_class: cls, p_set: set, p_title: title, p_kind: kind, p_target: target, p_due: due }); },
+  deleteHomework(id) { return this.rpc('delete_homework', { p_id: id }); },
+  classHomework(cls) { return this.rpc('class_homework', { p_class: cls }); },
+  myHomework() { return this.rpc('my_homework'); },
   // Daily Quest
   questStatus() { return this.rpc('quest_status', { p_tz: TZ }); },
   claimDailyQuest() { return this.rpc('claim_daily_quest', { p_tz: TZ }); },
@@ -318,6 +323,18 @@ function demoPractice() {
   const streak = d => { const days = new Set(d.psessions.map(s => day(s.played_at))); let t = new Date(); if (!days.has(day(t))) t.setDate(t.getDate() - 1); let n = 0; while (days.has(day(t))) { n++; t.setDate(t.getDate() - 1); } return n; };
   // fromYesterday: count the run of days that ends yesterday (used when claiming today)
   const questStreak = (d, fromYesterday) => { const days = new Set(d.quests || []); const t = new Date(); if (fromYesterday || !days.has(day(t))) t.setDate(t.getDate() - 1); let n = 0; while (days.has(day(t))) { n++; t.setDate(t.getDate() - 1); } return n; };
+  const hwProgress = (d, h) => {
+    const ss = d.psessions.filter(s => s.set_id === h.set_id && s.played_at >= h.created_at && s.answered <= s.duration_s * 2);
+    if (h.kind === 'games') return ss.filter(s => s.answered >= 5).length;
+    if (h.kind === 'right') return ss.reduce((a, s) => a + s.correct, 0);
+    const n = (cloudSet(h.set_id) || { items: [] }).items.length;
+    return n ? Math.floor(100 * d.cards.filter(c => c.set_id === h.set_id && c.box >= 3).length / n) : 0;
+  };
+  const hwCheck = setId => {
+    const d = db(), out = [];
+    for (const h of d.homework || []) if (h.set_id === setId && !h.done_at && hwProgress(d, h) >= h.target) { h.done_at = new Date().toISOString(); out.push(h.title); }
+    put(d); return out;
+  };
   const todayCoins = d => d.psessions.filter(s => day(s.played_at) === day(Date.now())).reduce((a, s) => a + s.coins, 0);
   return {
     async assignSet(cls, set, on) {
@@ -366,7 +383,29 @@ function demoPractice() {
       d.psessions.push({ set_id: setId, game, correct: right, answered: n, score, duration_s: dur, coins: earn, played_at: new Date().toISOString() });
       put(d);
       if (earn) { const p = demoProfile(); p.coins += earn; save(DEMO_KEY, p); }
-      return { correct: right, answered: n, coins: earn, today_coins: today + earn, cap: 50, streak: streak(d) };
+      return { correct: right, answered: n, coins: earn, today_coins: today + earn, cap: 50, streak: streak(d), homework_done: hwCheck(setId) };
+    },
+    // Homework, mirroring add_homework / class_homework / my_homework
+    async addHomework(cls, set, title, kind, target, due) {
+      const d = db(), t = String(title || '').trim(), due_at = new Date(due);
+      if (!d.classes.some(c => c.id === cls)) throw new Error('Not your class');
+      if (!d.class_sets.some(x => x.class_id === cls && x.set_id === set)) throw new Error('Assign that set to the class for practice first');
+      if (t.length < 1 || t.length > 60) throw new Error('Give the homework a name (60 characters at most)');
+      if (kind === 'mastery' ? !(target >= 10 && target <= 100) : !(target >= 1 && target <= 1000)) throw new Error(kind === 'mastery' ? 'Mastery goals are 10% to 100%' : 'The goal must be 1 to 1,000');
+      if (!(due_at > Date.now() && due_at < Date.now() + 60 * 864e5)) throw new Error('Pick a due date in the next 60 days');
+      const h = { id: (d.hw_seq = (d.hw_seq || 0) + 1), class_id: cls, set_id: set, title: t, kind, target: target | 0, due_at: due_at.toISOString(), created_at: new Date().toISOString(), done_at: null };
+      (d.homework = d.homework || []).push(h); put(d); return h.id;
+    },
+    async deleteHomework(id) { const d = db(); d.homework = (d.homework || []).filter(h => h.id !== id); put(d); return true; },
+    async classHomework(cls) {
+      const d = db(), p = demoProfile();
+      return (d.homework || []).filter(h => h.class_id === cls && Date.parse(h.due_at) > Date.now() - 30 * 864e5).sort((a, b) => Date.parse(b.due_at) - Date.parse(a.due_at))
+        .map(h => ({ ...h, set_title: (cloudSet(h.set_id) || {}).title, students: d.members.filter(m => m.class_id === cls).map(() => ({ user_id: p.id, name: p.real_name || p.display_name, progress: hwProgress(d, h), done_at: h.done_at })) }));
+    },
+    async myHomework() {
+      const d = db(), mine = new Set(d.members.filter(m => m.user_id === 'demo-user').map(m => m.class_id));
+      return (d.homework || []).filter(h => mine.has(h.class_id) && Date.parse(h.due_at) > Date.now() - 7 * 864e5).sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at))
+        .map(h => ({ ...h, set_title: (cloudSet(h.set_id) || {}).title, class_name: (d.classes.find(c => c.id === h.class_id) || {}).name, progress: hwProgress(d, h) }));
     },
     // Daily Quest, mirroring quest_status / claim_daily_quest
     async questStatus() { const d = db(); return { done: (d.quests || []).includes(day(Date.now())), streak: questStreak(d) }; },

@@ -897,7 +897,7 @@ begin
     insert into public.coin_log (user_id, amount, reason) values (me, earn, 'Practice: ' || coalesce(p_game, 'game'));
   end if;
   return jsonb_build_object('correct', n_right, 'answered', n_ans, 'coins', earn, 'today_coins', today + earn, 'cap', 50,
-    'streak', public.practice_streak(me, tz));
+    'streak', public.practice_streak(me, tz), 'homework_done', public.homework_check(me, p_set));
 end $$;
 
 revoke all on function public.assign_set(uuid, text, boolean), public.class_assigned_sets(uuid), public.class_practice(uuid, text),
@@ -1128,6 +1128,7 @@ begin
   delete from public.game_players gp using public.games g where g.code = gp.code and gp.user_id = p_user and g.teacher_id = auth.uid();
   delete from public.practice_cards pc using public.question_sets q where q.id = pc.set_id and pc.user_id = p_user and q.teacher_id = auth.uid();
   delete from public.practice_sessions ps using public.question_sets q where q.id = ps.set_id and ps.user_id = p_user and q.teacher_id = auth.uid();
+  delete from public.homework_done d using public.class_homework h, public.classes c where h.id = d.homework_id and c.id = h.class_id and d.user_id = p_user and c.teacher_id = auth.uid();
   return 'removed';
 end $$;
 
@@ -1412,6 +1413,130 @@ end $$;
 revoke all on function public.check_student_name(uuid, text) from public, anon, authenticated;
 revoke all on function public.my_name_filter(), public.set_name_filter(boolean, text[]) from public, anon;
 grant execute on function public.my_name_filter(), public.set_name_filter(boolean, text[]) to authenticated;
+
+-- ================= Homework =================
+-- The teacher gives a class homework on an assigned set with a due date. Goals:
+--   games:   play N practice games (5+ answers each) on the set
+--   right:   get N right answers on the set
+--   mastery: get N% of the set's cards to ★★★
+-- Only practice after the homework was given counts (mastery counts the cards as they are).
+-- save_practice calls homework_check, which marks it done (with the time, so late work shows).
+create table if not exists public.class_homework (
+  id bigserial primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  set_id text not null references public.question_sets (id) on delete cascade,
+  title text not null check (length(title) between 1 and 60),
+  kind text not null check (kind in ('games', 'right', 'mastery')),
+  target integer not null check (target between 1 and 1000),
+  due_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists class_homework_class on public.class_homework (class_id, due_at);
+alter table public.class_homework enable row level security;
+
+create table if not exists public.homework_done (
+  homework_id bigint not null references public.class_homework (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  done_at timestamptz not null default now(),
+  primary key (homework_id, user_id)
+);
+alter table public.homework_done enable row level security;
+
+create or replace function public.homework_progress(p_hw bigint, p_user uuid) returns integer
+language plpgsql stable security definer set search_path = public as $$
+declare h public.class_homework; n int;
+begin
+  select * into h from public.class_homework where id = p_hw;
+  if h.id is null then return 0; end if;
+  if h.kind = 'mastery' then
+    select case when jsonb_array_length(q.items) = 0 then 0 else
+      (100 * (select count(*) from public.practice_cards pc where pc.user_id = p_user and pc.set_id = h.set_id and pc.box >= 3) / jsonb_array_length(q.items))::int end
+      into n from public.question_sets q where q.id = h.set_id;
+  elsif h.kind = 'games' then
+    select count(*)::int into n from public.practice_sessions s
+      where s.user_id = p_user and s.set_id = h.set_id and s.played_at >= h.created_at and s.answered >= 5 and s.answered <= s.duration_s * 2;
+  else
+    select coalesce(sum(s.correct), 0)::int into n from public.practice_sessions s
+      where s.user_id = p_user and s.set_id = h.set_id and s.played_at >= h.created_at and s.answered <= s.duration_s * 2;
+  end if;
+  return coalesce(n, 0);
+end $$;
+
+-- Marks this student's homework on the set done when the goal is reached. Returns the titles just finished.
+create or replace function public.homework_check(p_user uuid, p_set text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare h record; out jsonb := '[]'::jsonb;
+begin
+  for h in select hw.* from public.class_homework hw join public.class_members m on m.class_id = hw.class_id and m.user_id = p_user
+           where hw.set_id = p_set and hw.due_at > now() - interval '30 days'
+             and not exists (select 1 from public.homework_done d where d.homework_id = hw.id and d.user_id = p_user) loop
+    if public.homework_progress(h.id, p_user) >= h.target then
+      insert into public.homework_done (homework_id, user_id) values (h.id, p_user) on conflict do nothing;
+      out := out || to_jsonb(h.title);
+    end if;
+  end loop;
+  return out;
+end $$;
+
+create or replace function public.add_homework(p_class uuid, p_set text, p_title text, p_kind text, p_target integer, p_due timestamptz) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare t text := trim(coalesce(p_title, '')); hid bigint;
+begin
+  if not public.owns_class(p_class) then raise exception 'Not your class'; end if;
+  if not exists (select 1 from public.class_sets where class_id = p_class and set_id = p_set) then raise exception 'Assign that set to the class for practice first'; end if;
+  if length(t) < 1 or length(t) > 60 then raise exception 'Give the homework a name (60 characters at most)'; end if;
+  if p_kind not in ('games', 'right', 'mastery') then raise exception 'Unknown homework goal'; end if;
+  if p_kind = 'mastery' and (p_target < 10 or p_target > 100) then raise exception 'Mastery goals are 10%% to 100%%'; end if;
+  if p_kind <> 'mastery' and (p_target < 1 or p_target > 1000) then raise exception 'The goal must be 1 to 1,000'; end if;
+  if p_due is null or p_due < now() or p_due > now() + interval '60 days' then raise exception 'Pick a due date in the next 60 days'; end if;
+  if (select count(*) from public.class_homework where class_id = p_class and due_at > now()) >= 20 then raise exception 'This class already has 20 open homework tasks'; end if;
+  insert into public.class_homework (class_id, set_id, title, kind, target, due_at) values (p_class, p_set, t, p_kind, p_target, p_due) returning id into hid;
+  return hid;
+end $$;
+
+create or replace function public.delete_homework(p_id bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.class_homework h where h.id = p_id and public.owns_class(h.class_id)) then raise exception 'Not your class'; end if;
+  delete from public.class_homework where id = p_id;
+  return true;
+end $$;
+
+-- Teacher: homework due in the last 30 days or later, with each student's progress.
+create or replace function public.class_homework(p_class uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.owns_class(p_class) then raise exception 'Not your class'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'title', h.title, 'set_id', h.set_id, 'set_title', q.title, 'kind', h.kind, 'target', h.target,
+      'due_at', h.due_at, 'created_at', h.created_at,
+      'students', coalesce((select jsonb_agg(jsonb_build_object('user_id', p.id, 'name', coalesce(p.real_name, p.display_name),
+          'progress', public.homework_progress(h.id, p.id), 'done_at', d.done_at) order by coalesce(p.real_name, p.display_name))
+        from public.class_members m join public.profiles p on p.id = m.user_id
+        left join public.homework_done d on d.homework_id = h.id and d.user_id = p.id
+        where m.class_id = p_class), '[]'::jsonb)) order by h.due_at desc)
+    from public.class_homework h join public.question_sets q on q.id = h.set_id
+    where h.class_id = p_class and h.due_at > now() - interval '30 days'), '[]'::jsonb);
+end $$;
+
+-- Student: my homework (due in the last 7 days or later), across my classes.
+create or replace function public.my_homework() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'title', h.title, 'set_id', h.set_id, 'set_title', q.title, 'class_name', c.name,
+      'kind', h.kind, 'target', h.target, 'due_at', h.due_at, 'progress', public.homework_progress(h.id, me), 'done_at', d.done_at) order by h.due_at)
+    from public.class_homework h join public.class_members m on m.class_id = h.class_id and m.user_id = me
+    join public.classes c on c.id = h.class_id and not c.archived
+    join public.question_sets q on q.id = h.set_id
+    left join public.homework_done d on d.homework_id = h.id and d.user_id = me
+    where h.due_at > now() - interval '7 days'), '[]'::jsonb);
+end $$;
+
+revoke all on function public.homework_progress(bigint, uuid), public.homework_check(uuid, text), public.add_homework(uuid, text, text, text, integer, timestamptz),
+  public.delete_homework(bigint), public.class_homework(uuid), public.my_homework() from public, anon;
+grant execute on function public.add_homework(uuid, text, text, text, integer, timestamptz), public.delete_homework(bigint),
+  public.class_homework(uuid), public.my_homework() to authenticated;
 
 -- ================= Daily Quest =================
 -- Once a day, a student plays 10 questions mixed from all their assigned sets (practice.js picks

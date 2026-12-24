@@ -1119,3 +1119,26 @@ body.emotes-on .play.active { padding-bottom: 92px; }
 .sk-gap { display: inline-block; min-width: 3em; padding: 0 8px; margin: 0 4px; border-bottom: 4px solid var(--gold); color: var(--gold); letter-spacing: .12em; }
 .sk-gap.good { color: var(--good); border-color: var(--good); } .sk-gap.bad { color: var(--bad); border-color: var(--bad); }
 .choice.picked { outline: 4px solid var(--gold); }
+
+/* Homework (practice.html board, teacher tab in classes.js) */
+.hw-head { font-size: 1rem; margin: 0 0 10px; }
+.hw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.hw-card { padding: 16px; display: flex; flex-direction: column; gap: 8px; border-color: var(--gold); }
+.hw-card.done { border-color: var(--good); opacity: .85; }
+.hw-card h3 { margin: 0; font-size: .8rem; line-height: 1.6; }
+.hw-card .row { margin-top: auto; }
+.hw-due { font-size: .75rem; font-family: var(--pixel); padding: 3px 6px; border: 2px solid var(--line); white-space: nowrap; }
+.hw-due.soon { color: var(--gold); border-color: var(--gold); }
+.hw-due.late { color: var(--bad); border-color: var(--bad); }
+.hw-due.done { color: var(--good); border-color: var(--good); }
+.hw-hit { color: var(--good); font-weight: 600; }
+.hw-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.hw-form label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+.hw-teacher { margin-top: 16px; padding: 14px; }
+.hw-teacher h3 { margin: 0; }
+.hw-kids { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hw-kid { padding: 4px 8px; border: 2px solid var(--line); font-size: .85rem; }
+.hw-kid.ok { border-color: var(--good); } .hw-kid.late { border-color: var(--gold); } .hw-kid.no { border-color: var(--bad); }
+.hw-form .hw-goal { display: flex; gap: 6px; flex-wrap: nowrap; }
+.hw-form .hw-goal select { width: auto; max-width: 280px; }
+.hw-form .hw-goal input { width: 80px; }

@@ -18,7 +18,7 @@ noTapZoom(); // no zoom on fast taps on iPads
 
 const GAMES = [training, ...skills, blaster, match, dungeon, hopper, ...arcade3d];
 const norm = s => String(s ?? '').trim().toLowerCase();
-let data = null, prof = null, current = null, challenges = [], quest = null;
+let data = null, prof = null, current = null, challenges = [], quest = null, homework = [];
 
 function view(id) { ['gate', 'hub', 'pick', 'game', 'result'].forEach(v => ($('#' + v).hidden = v !== id)); window.scrollTo(0, 0); }
 
@@ -34,8 +34,32 @@ function renderTop() {
 // Class Challenges count right answers on their set, or on any set assigned to their class.
 const challengeFor = set => challenges.find(ch => ch.active && (ch.set_ids || []).includes(set.id));
 
+// ---------- Homework ----------
+const goalText = h => (h.kind === 'games' ? `Play ${h.target} practice game${h.target === 1 ? '' : 's'}` : h.kind === 'right' ? `Get ${h.target} right answers` : `Master ${h.target}% of the cards ★★★`);
+const unit = h => (h.kind === 'mastery' ? '%' : '');
+function dueText(h) {
+  if (h.done_at) return Date.parse(h.done_at) > Date.parse(h.due_at) ? '<span class="hw-due late">✓ Done (late)</span>' : '<span class="hw-due done">✓ Done</span>';
+  const due = new Date(h.due_at), now = new Date();
+  if (due < now) return '<span class="hw-due late">Overdue</span>';
+  const days = Math.floor((new Date(due.toDateString()) - new Date(now.toDateString())) / 864e5);
+  const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : due.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return `<span class="hw-due${days <= 1 ? ' soon' : ''}">Due ${when}</span>`;
+}
+function renderHomework() {
+  const list = homework.filter(h => data.sets.some(s => s.id === h.set_id));
+  $('#hwBoard').innerHTML = list.length ? `<h2 class="hw-head">📋 Homework</h2><div class="hw-grid">${list.map(h => {
+    const pct = Math.min(100, Math.round((100 * h.progress) / h.target));
+    return `<div class="card hw-card${h.done_at ? ' done' : ''}"><div class="flex" style="justify-content:space-between"><h3>${esc(h.title)}</h3>${dueText(h)}</div>
+      <div class="muted">${esc(h.set_title)} · ${esc(h.class_name)}</div>
+      <div>${esc(goalText(h))}</div>
+      <div class="flex"><span class="pctbar"><span style="width:${pct}%"></span></span> <b>${Math.min(h.progress, h.kind === 'mastery' ? 100 : 1e9)}${unit(h)} / ${h.target}${unit(h)}</b></div>
+      ${h.done_at ? '' : `<div class="row"><button class="btn primary" data-set="${esc(h.set_id)}">Practice ▶</button></div>`}</div>`;
+  }).join('')}</div>` : '';
+}
+
 function renderHub() {
   renderTop();
+  renderHomework();
   $('#dqCard').innerHTML = data.sets.length ? `<div class="card dq-card${quest && quest.done ? ' done' : ''}">
       <div class="dq-icon">${quest && quest.done ? '✅' : '📜'}</div>
       <div class="dq-body"><h3>Daily Quest</h3>
@@ -122,6 +146,7 @@ function showResult(game, headline, score, res, n) {
     ${res && res.error ? `<p style="color:var(--bad)">Couldn’t save this game: ${esc(res.error)}</p>` : ''}
     ${res && !res.error && res.today_coins >= res.cap ? '<p class="muted">You’ve hit today’s practice coin limit. Practicing still builds your stars! ⭐</p>' : ''}
     ${!n ? '<p class="muted">No answers this time, so nothing was saved.</p>' : ''}
+    ${res && !res.error && res.homework_done && res.homework_done.length ? `<p class="hw-hit">📋 Homework done: ${res.homework_done.map(t => `<b>${esc(t)}</b>`).join(', ')} ✓</p>` : ''}
     <div id="chResult"></div>
     <div class="flex" style="justify-content:center"><button class="btn primary big" id="again">Play again</button><button class="btn big" id="toSet">Choose another game</button></div>`;
   $('#again').onclick = () => startGame(game.id);
@@ -182,10 +207,11 @@ function startGame(id) {
 }
 
 async function reload() {
-  const [d, ch, qs] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null)]);
-  data = d; challenges = ch || []; quest = qs; return data;
+  const [d, ch, qs, hw] = await Promise.all([accounts.myPractice(), accounts.myChallenges().catch(() => []), accounts.questStatus().catch(() => null), accounts.myHomework().catch(() => [])]);
+  data = d; challenges = ch || []; quest = qs; homework = hw || []; return data;
 }
 
+$('#hwBoard').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) openSet(b.dataset.set); });
 $('#sets').addEventListener('click', e => { const b = e.target.closest('[data-set]'); if (b) openSet(b.dataset.set); });
 $('#games').addEventListener('click', e => { const b = e.target.closest('[data-game]'); if (b) startGame(b.dataset.game); });
 $('#pickBack').onclick = async () => { await reload(); renderHub(); };

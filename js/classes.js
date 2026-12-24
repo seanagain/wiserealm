@@ -84,12 +84,12 @@ async function openClass(id) {
 
 async function renderClass() {
   const c = current;
-  const [overview, sessions, hard, practice, assigned, challenge] = await Promise.all([
+  const [overview, sessions, hard, practice, assigned, challenge, homework] = await Promise.all([
     accounts.classOverview(c.id), accounts.classSessions(c.id), accounts.hardQuestions(c.id),
     accounts.classPractice(c.id).catch(() => []), accounts.classAssignedSets(c.id).catch(() => []),
-    accounts.classChallenge(c.id).catch(() => null),
+    accounts.classChallenge(c.id).catch(() => null), accounts.classHomework(c.id).catch(() => []),
   ]);
-  cache = { overview, sessions, hard, practice, assigned, challenge };
+  cache = { overview, sessions, hard, practice, assigned, challenge, homework };
   const totalC = overview.reduce((s, r) => s + r.correct, 0), totalQ = overview.reduce((s, r) => s + r.total, 0);
   const active = overview.filter(r => r.games > 0).length;
   const review = hard.filter(q => q.pct !== null && q.pct < 60).length;
@@ -116,6 +116,7 @@ async function renderClass() {
       <button class="btn ${tab === 'games' ? 'primary' : ''}" data-tab="games">Game history</button>
       <button class="btn ${tab === 'review' ? 'primary' : ''}" data-tab="review">What to reteach</button>
       <button class="btn ${tab === 'practice' ? 'primary' : ''}" data-tab="practice">Practice at home</button>
+      <button class="btn ${tab === 'homework' ? 'primary' : ''}" data-tab="homework">📋 Homework</button>
       <button class="btn ${tab === 'challenge' ? 'primary' : ''}" data-tab="challenge">🏆 Class Challenge</button>
     </div>
     <div class="card" style="padding:18px" id="cvPanel"></div>`;
@@ -154,8 +155,8 @@ function renderTab() {
     const mine = getSets().filter(x => !isSample(x.id));
     const on = new Set(assigned.map(a => a.set_id));
     panel.innerHTML = `<h3 style="margin-top:0">Sets this class can practice</h3>
-      <p class="muted" style="margin-top:0">Students find these on their <b>Practice</b> page (wiserealm.org/practice.html) with 4 study games:
-        Training Grounds, Asteroid Blaster, Memory Match and Dungeon Crawl. Practice earns up to 50 coins a day.</p>
+      <p class="muted" style="margin-top:0">Students find these on their <b>Practice</b> page (wiserealm.org/practice.html), with flashcards, English skill games (spelling, listening, unscramble, fill the gap),
+        arcade games and the 3D class games, plus a Daily Quest that mixes all their sets. Practice earns up to 50 coins a day.</p>
       ${mine.length ? `<div class="flex" style="flex-direction:column;align-items:flex-start;gap:6px">${mine.map(x =>
         `<label class="flex"><input type="checkbox" class="asg" data-set="${esc(x.id)}" ${on.has(x.id) ? 'checked' : ''}> <b>${esc(x.title)}</b> <span class="muted">(${x.items.length} questions)</span></label>`).join('')}</div>`
         : '<p>You don’t have your own question sets yet. Create one, or <b>Duplicate</b> a sample set, on the main teacher page.</p>'}
@@ -173,6 +174,8 @@ function renderTab() {
     }));
   } else if (tab === 'challenge') {
     renderChallenge(panel);
+  } else if (tab === 'homework') {
+    renderHomework(panel);
   } else if (tab === 'games') {
     panel.innerHTML = sessions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>When</th><th>Game</th><th>Question set</th><th>Players</th><th>Accuracy</th><th></th></tr></thead><tbody>
       ${sessions.map(s => `<tr class="clickable" data-session="${s.id}"><td>${when(s.played_at)}</td><td>${esc(MODE_NAMES[s.mode] || s.mode)}</td><td>${esc(s.set_title || '')}</td>
@@ -196,6 +199,55 @@ function renderTab() {
       $('#reviewMsg').innerHTML = `Created <b>${esc(set.title)}</b> with ${picked.length} questions. Find it under <b>All sets</b>.`;
     };
   }
+}
+
+// ---------- Homework ----------
+const HW_KINDS = { games: 'practice games (5+ answers each)', right: 'right answers', mastery: '% of cards mastered ★★★' };
+const hwGoal = h => (h.kind === 'games' ? `Play ${h.target} practice game${h.target === 1 ? '' : 's'}` : h.kind === 'right' ? `Get ${h.target} right answers` : `Master ${h.target}% of the cards`);
+function renderHomework(panel) {
+  const { homework, assigned } = cache;
+  const inAWeek = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA');
+  const form = assigned.length ? `<div class="hw-form">
+      <label>Question set <select class="input" id="hwSet">${assigned.map(a => `<option value="${esc(a.set_id)}">${esc(a.title)}</option>`).join('')}</select></label>
+      <label>Goal <span class="hw-goal"><input class="input" id="hwTarget" type="number" min="1" max="1000" value="3">
+        <select class="input" id="hwKind">${Object.entries(HW_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></span></label>
+      <label>Due <input class="input" id="hwDue" type="date" value="${inAWeek}" min="${new Date().toLocaleDateString('en-CA')}"></label>
+      <label>Name <input class="input" id="hwTitle" maxlength="60" placeholder="(the set's name)"></label>
+      <button class="btn primary" id="hwAdd">Give homework</button></div>
+      <p class="muted" style="font-size:.85rem">Due at the end of that day. Only practice after you give it counts (mastery counts the cards as they are). Games answered impossibly fast don't count.</p>`
+    : '<p>First tick a set under <b>Practice at home</b>, so students have something to practice.</p>';
+  const list = homework.map(h => {
+    const done = h.students.filter(s => s.done_at), late = done.filter(s => Date.parse(s.done_at) > Date.parse(h.due_at));
+    const open = Date.parse(h.due_at) > Date.now();
+    return `<div class="card hw-teacher"><div class="flex" style="justify-content:space-between">
+        <div><h3>${esc(h.title)}</h3><div class="muted">${esc(h.set_title || '')} · ${esc(hwGoal(h))} · due ${when(h.due_at)}${open ? '' : ' (closed)'}</div></div>
+        <div class="flex"><b>${done.length}/${h.students.length} done</b>${late.length ? ` <span class="muted">(${late.length} late)</span>` : ''}<button class="btn small danger" data-hwdel="${h.id}" title="Delete this homework">✕</button></div></div>
+      <div class="hw-kids">${h.students.map(s => {
+        const isLate = s.done_at && Date.parse(s.done_at) > Date.parse(h.due_at);
+        return `<span class="hw-kid ${s.done_at ? (isLate ? 'late' : 'ok') : 'no'}" title="${s.done_at ? 'Done ' + when(s.done_at) : 'Not done yet'}">${s.done_at ? (isLate ? '⏰' : '✓') : '✗'} ${esc(s.name)} <span class="muted">${s.progress}${h.kind === 'mastery' ? '%' : ''}/${h.target}${h.kind === 'mastery' ? '%' : ''}</span></span>`;
+      }).join('') || '<span class="muted">No students yet.</span>'}</div></div>`;
+  }).join('');
+  panel.innerHTML = `<h3 style="margin-top:0">Give homework</h3>
+    <p class="muted" style="margin-top:0">Students see it at the top of their Practice page with their progress and the due date. It's marked done automatically when they reach the goal.</p>
+    ${form}<div id="hwMsg" class="muted" style="min-height:1.2em"></div>
+    <h3>Homework (last 30 days)</h3>${list || '<p class="muted">No homework yet.</p>'}`;
+  const kind = $('#hwKind');
+  if (kind) kind.onchange = () => { $('#hwTarget').value = { games: 3, right: 30, mastery: 80 }[kind.value]; $('#hwTarget').max = kind.value === 'mastery' ? 100 : 1000; };
+  const add = $('#hwAdd');
+  if (add) add.onclick = async () => {
+    const setId = $('#hwSet').value, title = $('#hwTitle').value.trim() || (assigned.find(a => a.set_id === setId) || {}).title || 'Homework';
+    const due = new Date($('#hwDue').value + 'T23:59:00');
+    if (isNaN(due)) return ($('#hwMsg').textContent = 'Pick a due date.');
+    add.disabled = true;
+    try {
+      await accounts.addHomework(current.id, setId, title.slice(0, 60), kind.value, +$('#hwTarget').value, due.toISOString());
+      cache.homework = await accounts.classHomework(current.id); renderHomework(panel); $('#hwMsg').textContent = 'Homework given! ✓';
+    } catch (e) { add.disabled = false; $('#hwMsg').textContent = e.message; }
+  };
+  panel.querySelectorAll('[data-hwdel]').forEach(b => (b.onclick = async () => {
+    if (!confirm('Delete this homework? Students will no longer see it.')) return;
+    try { await accounts.deleteHomework(+b.dataset.hwdel); cache.homework = await accounts.classHomework(current.id); renderHomework(panel); } catch (e) { alert(e.message); }
+  }));
 }
 
 // ---------- Class Challenge ----------
